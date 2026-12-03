@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.2
+
+Every screen now follows the new LongShot design: website, local dashboard, Studio, floating controller and Chrome companion. Back and next arrows on every page. Releases are published in the public LongShot repository.
+
 ## 1.2.1
 
 Redesigned website and floating controller. Installed builds now serve the local dashboard correctly (fixed empty replies in windowed builds). Installers are built, tested and published automatically by GitHub Actions.

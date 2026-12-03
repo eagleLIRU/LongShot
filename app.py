@@ -47,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path=='/live':
             if LIVE.is_file(): self.send(LIVE.read_bytes(),'image/png')
             else: self.j({'error':'No preview'},404)
-        elif path=='/health': self.j({'app':'LongShot','version':'1.2.1'})
+        elif path=='/health': self.j({'app':'LongShot','version':'1.2.2'})
         elif path=='/status': self.j(job.copy())
         elif path=='/history': self.j([{'file':p.name,'bytes':p.stat().st_size} for p in sorted(OUT.glob('*.png'),reverse=True)])
         elif re.fullmatch(r'/image/[\w-]+\.png',path):
