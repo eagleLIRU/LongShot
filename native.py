@@ -185,10 +185,10 @@ def launch(app):
         x,y,w,h=[u.GetSystemMetrics(i) for i in (76,77,78,79)]
         selector=tk.Toplevel(root); selector.overrideredirect(True); selector.attributes('-topmost',True); selector.attributes('-alpha',.30)
         selector.geometry(f'{w}x{h}{x:+d}{y:+d}'); c=tk.Canvas(selector,bg='#111111',cursor='crosshair',highlightthickness=0); c.pack(fill='both',expand=True)
-        c.create_text(w//2,32,text='Drag to select • Esc to cancel',fill='white',font=('Segoe UI',18,'bold'))
+        c.create_text(w//2,36,text='Drag to select  ·  Esc to cancel',fill='white',font=('Segoe UI Semibold',16))
         origin=[]; rect=[]
         def down(e):
-            origin[:]=[e.x_root,e.y_root]; rect[:]=[c.create_rectangle(e.x,e.y,e.x,e.y,outline='white',width=3)]
+            origin[:]=[e.x_root,e.y_root]; rect[:]=[c.create_rectangle(e.x,e.y,e.x,e.y,outline=RED,width=3)]
         def move(e):
             if origin: c.coords(rect[0],origin[0]-x,origin[1]-y,e.x,e.y)
         def up(e):
