@@ -49,6 +49,8 @@ Long screenshots, original pixels and a clean workspace for Windows. Your images
 | <kbd>Ctrl</kbd> + <kbd>1</kbd> | Scrolling capture: select a region, then LongShot scrolls and stitches it |
 | <kbd>Ctrl</kbd> + <kbd>2</kbd> | Draw capture area: capture a still region |
 | <kbd>Ctrl</kbd> + <kbd>3</kbd> | Full screenshot |
+| <kbd>F8</kbd> | Pause or resume a scrolling capture |
+| <kbd>F9</kbd> | Finish a scrolling capture |
 | <kbd>Esc</kbd> | Cancel the current selection or capture |
 
 If another app already uses one of these shortcuts, LongShot tells you and you can use the floating menu instead.

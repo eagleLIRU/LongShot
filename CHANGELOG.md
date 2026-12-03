@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.7
+
+Scrolling capture now keeps going until the page really stops moving, and lets you choose automatic or manual scrolling. Press F8 to pause or resume and F9 to finish. The floating red button glows on hover, opens its menu, and hides the menu again when the pointer moves away. Removed unused imports and variables.
+
 ## 1.2.6
 
 Simpler capture flow: pick a mode, LongShot captures automatically, then a preview window offers Copy, Save as, Edit and Delete. Scrolling capture retries with smaller scroll steps when frames don't line up, and keeps the verified part (clearly labelled) instead of failing. Copy puts the image straight on the Windows clipboard.

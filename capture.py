@@ -74,7 +74,7 @@ def wheel_scroll(amount,pg):
         ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
     else: pg.scroll(round(amount/120))
 
-def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None):
+def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None):
     if os.name == "nt":
         import ctypes
         try: ctypes.windll.user32.SetProcessDPIAware()
@@ -92,7 +92,8 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
     if mode!='scroll': first.save(path); return
     if not box: raise ValueError('Enter a capture region for scrolling mode.')
     pg.moveTo((box[0]+box[2])//2,(box[1]+box[3])//2)
-    frames=[first]; unchanged=0
+    frames=[first]
+    from scroll_session import capture_scroll
     wheel=max(1,steps)*120
     def scroll(amount): wheel_scroll(amount,pg)
     def stable_grab():
@@ -103,38 +104,4 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
             if np.array_equal(np.asarray(previous),np.asarray(current)): return current
             previous=current
         return previous
-    partial=None
-    for i in range(limit):
-        if stop.is_set():
-            partial='Stopped early'; break
-        amount=wheel; delta=None
-        while amount >= (15 if os.name=='nt' else 120):
-            scroll(-amount)
-            if stop.wait(.35): break
-            frame=stable_grab()
-            if stop.is_set(): break
-            try:
-                delta=join_frames(frames[-1],frame)
-                break
-            except ValueError:
-                # Never append unverified pixels. Restore before retrying.
-                scroll(amount)
-                if stop.wait(.35): break
-                restored=stable_grab()
-                if not np.array_equal(np.asarray(restored),np.asarray(frames[-1])): break
-                amount//=2
-        if stop.is_set():
-            partial='Stopped early'; break
-        if delta is None:
-            partial='Could not match further scrolling; verified portion saved'; break
-        if not delta:
-            unchanged+=1
-            if unchanged>=3: break
-        else: frames.append(frame); unchanged=0
-        if delta and preview:
-            image=stitch(frames); image.thumbnail((720,16000)); preview(image)
-        progress(f'Captured {len(frames)} viewports',min(90,10+int(80*(i+1)/limit)))
-    else:
-        partial='Capture limit reached; verified portion saved'
-    stitch(frames).save(path)
-    return partial
+    return capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path, progress, stop, preview, join_frames, stitch, manual, finish, pause)

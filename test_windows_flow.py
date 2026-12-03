@@ -30,7 +30,7 @@ def test_scrolling_capture_of_live_window(tmp_path):
     root.destroy()
     assert 'error' not in result, result
     out=np.asarray(Image.open(tmp_path/'scroll.png').convert('RGB'))
-    assert out.shape[1]==400 and out.shape[0]>=1200, out.shape
+    assert out.shape==np.asarray(src).shape, out.shape
     assert np.array_equal(out,np.asarray(src)[:out.shape[0]])
 
 def test_clipboard_copy(tmp_path):

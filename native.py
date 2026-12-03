@@ -4,9 +4,9 @@ from pathlib import Path
 from ctypes import wintypes
 import tkinter as tk
 from tkinter import messagebox, filedialog
-import io, shutil
+import shutil
 from urllib.parse import quote
-from PIL import Image, ImageDraw, ImageGrab
+from PIL import Image, ImageDraw
 
 RED='#D71920'; ROOT=Path(__file__).resolve().parent
 KEY='#010203'; KEY_RGB=(1,2,3)
@@ -57,12 +57,12 @@ def _icon(name,size,color=ICON,bg=PANEL_BG,width=1.7):
         d.line(P((6,6),(18,18)),fill=color,width=w); d.line(P((18,6),(6,18)),fill=color,width=w)
     return im.resize((size,size),Image.LANCZOS)
 
-def make_bubble(d,badge=False):
+def make_bubble(d,badge=False,glow=False):
     """Round red capture button; outside pixels are KEY so the window is transparent there."""
     k=6; S=d*k; im=Image.new('RGBA',(S,S),(0,0,0,0)); dr=ImageDraw.Draw(im)
-    dr.ellipse((0,0,S-1,S-1),fill=(246,222,224,255))
+    dr.ellipse((0,0,S-1,S-1),fill=(255,125,132,255) if glow else (246,222,224,255))
     ring=int(S*.055)
-    top,bot=(232,58,58),(186,18,26)
+    top,bot=((255,79,83),(205,24,36)) if glow else ((232,58,58),(186,18,26))
     grad=Image.new('RGBA',(S,S)); gd=ImageDraw.Draw(grad)
     for y in range(S):
         t=y/S; gd.line([(0,y),(S,y)],fill=tuple(int(top[i]+(bot[i]-top[i])*t) for i in range(3))+(255,))
@@ -196,7 +196,10 @@ def launch(app):
         for i in (1,2,3,4): u.UnregisterHotKey(None,i)
         if tray: tray.stop()
         root.destroy()
+    scroll_finish=threading.Event(); scroll_pause=threading.Event(); manual_scroll=False; scroll_running=False
+    key_down=set()
     def start(mode,region=None):
+        nonlocal scroll_running
         nonlocal active,own_job
         if not active: return
         with app.lock:
@@ -204,7 +207,8 @@ def launch(app):
                 active=False; show(); messagebox.showinfo('LongShot','A capture is already running.'); return
             app.stop.clear(); app.job.clear(); app.job.update(state='running',progress=0,message='Preparing')
         own_job=True
-        threading.Thread(target=app.run,args=({'mode':mode,'region':region,'steps':1,'limit':150,'delay':0,'all_screens':True},),daemon=True).start()
+        scroll_running=mode=='scroll'; scroll_finish.clear(); scroll_pause.clear()
+        threading.Thread(target=app.run,args=({'mode':mode,'region':region,'steps':1,'limit':150,'delay':0,'all_screens':True,'manual':manual_scroll if mode=='scroll' else False,'_finish':scroll_finish,'_pause':scroll_pause},),daemon=True).start()
     def cancel():
         nonlocal selector,active
         if selector is not None:
@@ -212,9 +216,14 @@ def launch(app):
         elif app.job['state']=='running': app.stop.set()
         elif active: active=False; show()
     def choose(mode):
-        nonlocal active,selector
+        nonlocal active,manual_scroll
         if active or app.job['state']=='running': return
         if preview_window is not None and preview_window.winfo_exists(): preview_window.destroy()
+        if mode=='scroll':
+            set_expanded(False)
+            choice=messagebox.askyesnocancel('LongShot','Automatic scrolling?\nYes: automatic (F8 pauses/resumes).\nNo: manual (scroll slowly yourself).\nF9 finishes; Esc stops early.',parent=root)
+            if choice is None: return
+            manual_scroll=not choice
         active=True; set_expanded(False); hide(); root.after(250,lambda: select(mode) if mode!='screen' else start(mode))
     def select(mode):
         nonlocal selector
@@ -293,7 +302,7 @@ def launch(app):
          'exit':quit_all,'close':lambda:set_expanded(False),'update':start_update}.get(h,lambda:None)()
     def set_badge(on):
         nonlocal bubble_img
-        bubble_img=ImageTk.PhotoImage(make_bubble(B,badge=on),master=root); bub.delete('all'); bub.create_image(0,0,anchor='nw',image=bubble_img)
+        bubble_img=ImageTk.PhotoImage(make_bubble(B,badge=on,glow=ui.get('glow',False)),master=root); bub.delete('all'); bub.create_image(0,0,anchor='nw',image=bubble_img)
     def on_update(tag,url):
         if ui['busy'] or ui['update']==tag: return
         ui.update(update=tag,update_url=url); set_badge(True)
@@ -350,12 +359,15 @@ def launch(app):
         elif time.monotonic()-ui.get('hover_opened',0)<0.8: set_expanded(True)
         else: set_expanded(not expanded)
     def enter(e):
+        ui['glow']=True; set_badge(bool(ui['update']))
         def open_on_hover():
+            ui.pop('hover_job',None)
             if not expanded and not drag_active() and not active and root.winfo_viewable():
                 ui['hover_opened']=time.monotonic(); set_expanded(True)
         ui['hover_job']=root.after(200,open_on_hover)
     def leave_bubble(e):
         if ui.get('hover_job'): root.after_cancel(ui.pop('hover_job'))
+        ui['glow']=False; set_badge(bool(ui['update']))
     def drag_active(): return bool(u.GetAsyncKeyState(0x01)&0x8000)
     bub.bind('<ButtonPress-1>',press); bub.bind('<B1-Motion>',motion); bub.bind('<ButtonRelease-1>',release)
     bub.bind('<Enter>',enter); bub.bind('<Leave>',leave_bubble)
@@ -405,21 +417,35 @@ def launch(app):
         tk.Button(body,text='Open screenshot folder',command=lambda:os.startfile(str(app.OUT)),relief='flat',bd=0,bg='#FCF8F8',fg='#A3141A',activebackground='#FCF8F8',cursor='hand2').pack(anchor='w',pady=(10,0))
         win.bind('<Escape>',lambda e:win.destroy()); win.lift()
     def poll():
-        nonlocal active,own_job
+        nonlocal active,own_job,scroll_running
         msg=wintypes.MSG()
         while u.PeekMessageW(ctypes.byref(msg),None,0x312,0x312,1):
             mode={1:'scroll',2:'region',3:'screen'}.get(msg.wParam)
             if mode: choose(mode)
         if active and u.GetAsyncKeyState(0x1b)&0x8000: cancel()
-        if expanded and u.GetAsyncKeyState(0x01)&0x8000:
+        if scroll_running and active:
+            for vk in (0x77,0x78):
+                down=bool(u.GetAsyncKeyState(vk)&0x8000)
+                if down and vk not in key_down:
+                    if vk==0x78: scroll_finish.set()
+                    elif scroll_pause.is_set(): scroll_pause.clear()
+                    else: scroll_pause.set()
+                if down: key_down.add(vk)
+                else: key_down.discard(vk)
+        else: key_down.clear()
+        if expanded:
             pt=wintypes.POINT(); u.GetCursorPos(ctypes.byref(pt))
             inside=lambda w:w.winfo_viewable() and w.winfo_rootx()<=pt.x<w.winfo_rootx()+w.winfo_width() and w.winfo_rooty()<=pt.y<w.winfo_rooty()+w.winfo_height()
-            if not inside(root) and not inside(panel): set_expanded(False)
+            if inside(root) or inside(panel): ui.pop('outside_since',None)
+            else:
+                since=ui.setdefault('outside_since',time.monotonic())
+                if time.monotonic()-since>=.30 and not drag_active():
+                    set_expanded(False); ui.pop('outside_since',None)
         while not commands.empty():
             commands.get()()
             if quitting: return
         if own_job and app.job['state']!='running':
-            own_job=False; active=False; show()
+            own_job=False; active=False; scroll_running=False; show()
             if app.job['state']=='done':
                 capture_preview(app.job.copy())
             elif app.job['state']=='error': messagebox.showerror('LongShot',app.job['message'],parent=root)
