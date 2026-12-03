@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.8
+
+Updates show up almost immediately: LongShot now checks for a new release every minute (a tiny request) instead of every 3 hours.
+
 ## 1.2.7
 
 Scrolling capture now keeps going until the page really stops moving, and lets you choose automatic or manual scrolling. Press F8 to pause or resume and F9 to finish. The floating red button glows on hover, opens its menu, and hides the menu again when the pointer moves away. Removed unused imports and variables.

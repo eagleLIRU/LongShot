@@ -1,7 +1,7 @@
 [Setup]
 AppId=LongShot.Windows
 AppName=LongShot
-AppVersion=1.2.7
+AppVersion=1.2.8
 DefaultDirName={localappdata}\Programs\LongShot
 DefaultGroupName=LongShot
 PrivilegesRequired=lowest

@@ -88,9 +88,20 @@ RELEASES_API='https://api.github.com/repos/eagleLIRU/LongShot/releases/latest'
 def _ver(text):
     import re as _re
     return tuple(int(x) for x in _re.findall(r'\d+',text)[:3])
+LATEST_PAGE='https://github.com/eagleLIRU/LongShot/releases/latest'
+def latest_tag():
+    """Cheap check: read the tag from GitHub's /releases/latest redirect (no API rate limit)."""
+    import urllib.request, urllib.error
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*a,**k): return None
+    req=urllib.request.Request(LATEST_PAGE,method='HEAD',headers={'User-Agent':'LongShot-updater'})
+    try: loc=urllib.request.build_opener(NoRedirect).open(req,timeout=20).geturl()
+    except urllib.error.HTTPError as e: loc=e.headers.get('Location','')
+    return loc.rstrip('/').rsplit('/',1)[-1]
 def latest_release(current):
     """Return (tag, installer_url) when GitHub has a newer LongShot release, else None."""
     import urllib.request
+    if _ver(latest_tag() or '0')<=_ver(current): return None
     req=urllib.request.Request(RELEASES_API,headers={'User-Agent':'LongShot-updater','Accept':'application/vnd.github+json'})
     with urllib.request.urlopen(req,timeout=20) as r: rel=json.loads(r.read())
     tag=rel.get('tag_name','')
@@ -316,7 +327,7 @@ def launch(app):
                 found=latest_release(app.VERSION)
                 if found: commands.put(lambda f=found:on_update(*f))
             except Exception: pass
-            time.sleep(3*3600)
+            time.sleep(60)
     def start_update():
         # Download in the background while LongShot keeps working; then install quietly and relaunch (a few seconds).
         if ui['busy'] or not ui['update_url']: return
