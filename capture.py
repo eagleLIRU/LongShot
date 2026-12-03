@@ -67,6 +67,13 @@ def browser_capture(url,path,progress,stop,width=1440,height=900):
             progress('Capturing original pixels',80); page.screenshot(path=str(path),full_page=True,animations='disabled',timeout=60000)
         finally: browser.close()
 
+def wheel_scroll(amount,pg):
+    """Scroll the window under the cursor by `amount` wheel units (120 = one notch; negative scrolls down)."""
+    if os.name=='nt':
+        import ctypes
+        ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
+    else: pg.scroll(round(amount/120))
+
 def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None):
     if os.name == "nt":
         import ctypes
@@ -87,11 +94,7 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
     pg.moveTo((box[0]+box[2])//2,(box[1]+box[3])//2)
     frames=[first]; unchanged=0
     wheel=max(1,steps)*120
-    def scroll(amount):
-        if os.name=='nt':
-            import ctypes
-            ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
-        else: pg.scroll(round(amount/120))
+    def scroll(amount): wheel_scroll(amount,pg)
     def stable_grab():
         previous=grab()
         for _ in range(12):

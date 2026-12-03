@@ -1,5 +1,6 @@
 """Scrolling capture regression tests with a simulated screen: exact stitching, overlap recovery, partial results, cancellation."""
 import sys, threading, types
+import pytest
 import numpy as np
 from PIL import Image
 import capture
@@ -25,40 +26,43 @@ class Screen:
         if self.moving and self.t>3: im=Image.effect_noise(im.size,80).convert('RGB')
         return im
 
-def run(screen,tmp_path,steps=2,limit=60,stop=None):
-    fake=types.SimpleNamespace(scroll=lambda n:screen.scroll_by(n*120),moveTo=lambda *a:None)
-    sys.modules['pyautogui']=fake
-    import PIL.ImageGrab
-    PIL.ImageGrab.grab=screen.grab
-    out=tmp_path/'shot.png'
-    msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,limit,delay=0)
-    return msg,Image.open(out)
+@pytest.fixture
+def run(monkeypatch,tmp_path):
+    def go(screen,steps=2,limit=60,stop=None):
+        import PIL.ImageGrab
+        monkeypatch.setitem(sys.modules,'pyautogui',types.SimpleNamespace(scroll=lambda n:None,moveTo=lambda *a:None))
+        monkeypatch.setattr(PIL.ImageGrab,'grab',screen.grab)
+        monkeypatch.setattr(capture,'wheel_scroll',lambda amount,pg:screen.scroll_by(amount))
+        out=tmp_path/'shot.png'
+        msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,limit,delay=0)
+        return msg,Image.open(out)
+    return go
 
-def test_scroll_stitches_exact_pixels(tmp_path):
-    src=page(); msg,img=run(Screen(src),tmp_path)
+def test_scroll_stitches_exact_pixels(run):
+    src=page(); msg,img=run(Screen(src))
     assert msg is None and img.size==src.size and np.array_equal(np.asarray(img),np.asarray(src))
 
-def test_overlap_recovery_retries_smaller_scroll(tmp_path):
+def test_overlap_recovery_retries_smaller_scroll(run):
     src=page(); screen=Screen(src,px_per_notch=150,max_jump=200)  # 2 notches = 300px jump overshoots; 1 notch works
-    msg,img=run(screen,tmp_path,steps=2)
+    msg,img=run(screen,steps=2)
     assert msg is None and np.array_equal(np.asarray(img),np.asarray(src))
 
-def test_unmatchable_content_keeps_verified_part(tmp_path):
-    src=page(); msg,img=run(Screen(src,moving=True),tmp_path)
+def test_unmatchable_content_keeps_verified_part(run):
+    src=page(); msg,img=run(Screen(src,moving=True))
     assert msg and 'verified portion saved' in msg
     assert img.width==src.width and 300<=img.height<src.height
     assert np.array_equal(np.asarray(img),np.asarray(src.crop((0,0,src.width,img.height))))
 
-def test_limit_reached_is_labelled(tmp_path):
-    msg,img=run(Screen(page(4000)),tmp_path,limit=3)
+def test_limit_reached_is_labelled(run):
+    msg,img=run(Screen(page(4000)),limit=3)
     assert msg and 'limit' in msg
 
-def test_cancel_keeps_partial(tmp_path):
+def test_cancel_keeps_partial(run):
     stop=threading.Event(); screen=Screen(page(4000)); grab=screen.grab
     def grab_then_stop(*a,**k):
         im=grab(*a,**k)
         if screen.t>=6: stop.set()
         return im
     screen.grab=grab_then_stop
-    msg,img=run(screen,tmp_path,stop=stop)
+    msg,img=run(screen,stop=stop)
     assert msg=='Stopped early' and 300<=img.height<4000
