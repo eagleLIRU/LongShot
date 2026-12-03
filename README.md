@@ -27,6 +27,7 @@ Long screenshots, original pixels and a clean workspace for Windows. Your images
 - **Global shortcuts.** Start a capture from any app without opening LongShot first.
 - **Studio editor.** Crop, pixelate (manual redaction), highlight, add arrows and text, then export PNG, JPG, WebP or PDF (through print).
 - **Local only.** No account, no cloud upload. The optional dashboard listens only on your own computer (`127.0.0.1:2121`).
+- **Automatic updates.** A green dot on the floating button means a new version is ready. Click **Update** in its menu, and LongShot updates itself and reopens in a few seconds.
 - **System tray and sign-in launch.** Hide LongShot to the tray, and choose whether it starts when you sign in to Windows.
 - **Chrome companion (optional).** A Chrome or Edge extension that captures the active tab, including signed-in pages, and sends it straight into LongShot's history through native messaging.
 
@@ -123,7 +124,7 @@ Contributions are welcome.
 
 - The installer isn't code-signed until the SignPath Foundation application is approved.
 - Multi-monitor setups and display scaling need more real-world testing.
-- Automatic sticky-header removal, a selection magnifier and automatic updates aren't available yet.
+- Automatic sticky-header removal and a selection magnifier aren't available yet.
 - The Chrome companion isn't on the Chrome Web Store yet; load it unpacked.
 
 ## License

@@ -49,11 +49,13 @@ def _icon(name,size,color=ICON,bg=PANEL_BG,width=1.7):
         d.line(P((12,3),(12,15)),fill=color,width=w); d.line(P((7.5,10.5),(12,15),(16.5,10.5)),fill=color,width=w,joint='curve'); d.line(P((4,15),(4,20),(20,20),(20,15)),fill=color,width=w,joint='curve')
     elif name=='exit':
         d.arc(P((4.5,4.5),(19.5,19.5)),start=-60,end=240,fill=color,width=w); d.line(P((12,2.5),(12,11)),fill=color,width=w)
+    elif name=='update':
+        d.ellipse(P((3,3),(21,21)),outline=color,width=w); d.line(P((12,16.5),(12,7.5)),fill=color,width=w); d.line(P((8,11),(12,7),(16,11)),fill=color,width=w,joint='curve')
     elif name=='close':
         d.line(P((6,6),(18,18)),fill=color,width=w); d.line(P((18,6),(6,18)),fill=color,width=w)
     return im.resize((size,size),Image.LANCZOS)
 
-def make_bubble(d):
+def make_bubble(d,badge=False):
     """Round red capture button; outside pixels are KEY so the window is transparent there."""
     k=6; S=d*k; im=Image.new('RGBA',(S,S),(0,0,0,0)); dr=ImageDraw.Draw(im)
     dr.ellipse((0,0,S-1,S-1),fill=(246,222,224,255))
@@ -70,20 +72,42 @@ def make_bubble(d):
     im=im.resize((d,d),Image.LANCZOS)
     out=Image.new('RGB',(d,d),KEY_RGB); alpha=im.split()[3].point(lambda v:255 if v>110 else 0)
     flat=Image.new('RGB',(d,d),(246,222,224)); flat.paste(im.convert('RGB'),(0,0),im.split()[3])
-    out.paste(flat,(0,0),alpha); return out
+    out.paste(flat,(0,0),alpha)
+    if badge:
+        bd=ImageDraw.Draw(out); r=max(5,d//7); cx=cy=d-r-1; cx=d-r-1; cy=r+1
+        bd.ellipse((cx-r-2,cy-r-2,cx+r+2,cy+r+2),fill=(255,255,255)); bd.ellipse((cx-r,cy-r,cx+r,cy+r),fill=(34,149,106))
+    return out
 
-def panel_layout(s):
+def rows_for(update=None):
+    if not update: return ROWS
+    return [('update','Update to '+update if update.startswith('v') else update,'New'),None]+ROWS
+
+RELEASES_API='https://api.github.com/repos/eagleLIRU/LongShot/releases/latest'
+def _ver(text):
+    import re as _re
+    return tuple(int(x) for x in _re.findall(r'\d+',text)[:3])
+def latest_release(current):
+    """Return (tag, installer_url) when GitHub has a newer LongShot release, else None."""
+    import urllib.request
+    req=urllib.request.Request(RELEASES_API,headers={'User-Agent':'LongShot-updater','Accept':'application/vnd.github+json'})
+    with urllib.request.urlopen(req,timeout=20) as r: rel=json.loads(r.read())
+    tag=rel.get('tag_name','')
+    asset=next((a['browser_download_url'] for a in rel.get('assets',[]) if a.get('name')=='LongShot-Setup.exe'),None)
+    if asset and _ver(tag)>_ver(current): return tag,asset
+    return None
+
+def panel_layout(s,update=None):
     """Return (width, height, rows[(key,y0,y1)], close_rect, header_mid) in device pixels for scale s."""
     pad=int(20*s); y=int(16*s); header=int(52*s); header_mid=y+header//2; y+=header+int(4*s); rows=[]
-    for r in ROWS:
+    for r in rows_for(update):
         if r is None: y+=int(13*s); rows.append((None,y-int(7*s),y-int(7*s))); continue
         h=int(46*s); rows.append((r[0],y,y+h)); y+=h
     y+=int(14*s); W=int(PANEL_W*s)
     close=(W-pad-int(30*s),header_mid-int(15*s),W-pad,header_mid+int(15*s))
     return W,y,rows,close,header_mid
 
-def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=None):
-    W,H,rows,close,hmid=panel_layout(s); n=int(NOTCH*s); k=3
+def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=None,update=None):
+    W,H,rows,close,hmid=panel_layout(s,update); ROWS_=rows_for(update); n=int(NOTCH*s); k=3
     full=Image.new('RGB',((W+n)*k,H*k),PANEL_BG); d=ImageDraw.Draw(full)
     mask=Image.new('L',((W+n)*k,H*k),0); md=ImageDraw.Draw(mask)
     ox=n*k if notch_side=='left' else 0; r=int(22*s)*k
@@ -103,14 +127,14 @@ def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=No
         d.ellipse((kx-kr,cy-kr,kx+kr,cy+kr),fill=(255,255,255))
     # chips & toggles (shapes) at supersample
     fchip=_font(14.5*s); chip_specs=[]
-    for (key,y0,y1),r in zip(rows,ROWS):
+    for (key,y0,y1),r in zip(rows,ROWS_):
         if r is None: continue
         cy=(y0+y1)//2
         if r[2]=='toggle': toggle(ox+(W-pad-int(24*s))*k,cy*k,{'launch':launch,'tray':tray}[key])
         elif r[2]:
             tw=int(fchip.getlength(r[2])); cw=tw+int(26*s); ch=int(30*s); x1=W-pad; x0=x1-cw
-            d.rounded_rectangle(((ox//k+x0)*k,(cy-ch//2)*k,(ox//k+x1)*k,(cy+ch//2)*k),radius=int(8*s)*k,fill=CHIP)
-            chip_specs.append((r[2],ox//k+x0+int(13*s),cy))
+            d.rounded_rectangle(((ox//k+x0)*k,(cy-ch//2)*k,(ox//k+x1)*k,(cy+ch//2)*k),radius=int(8*s)*k,fill=RED_RGB if key=='update' else CHIP)
+            chip_specs.append((r[2],ox//k+x0+int(13*s),cy,(255,255,255) if key=='update' else INK))
     im=full.resize((W+n,H),Image.LANCZOS)
     shape=mask.resize((W+n,H),Image.LANCZOS).point(lambda v:255 if v>=128 else 0)
     out=Image.new('RGB',(W+n,H),KEY_RGB); out.paste(im,(0,0),shape); im=out
@@ -120,12 +144,12 @@ def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=No
     d.text((o+pad+int(46*s),hmid),'LongShot',font=_font(23*s,'bold'),fill=INK,anchor='lm')
     csz=int(22*s); im.paste(_icon('close',csz,color=INK,width=1.6,bg=HOVER if hover=='close' else PANEL_BG),(o+(close[0]+close[2])//2-csz//2,hmid-csz//2))
     flabel=_font(16.5*s)
-    for (key,y0,y1),r in zip(rows,ROWS):
+    for (key,y0,y1),r in zip(rows,ROWS_):
         if r is None: continue
         cy=(y0+y1)//2; bg=HOVER if key==hover else PANEL_BG; isz=int(26*s)
         im.paste(_icon(key,isz,bg=bg),(o+pad+int(6*s),cy-isz//2))
-        d.text((o+pad+int(50*s),cy),r[1],font=flabel,fill=INK,anchor='lm')
-    for text,x,cy in chip_specs: d.text((x,cy),text,font=fchip,fill=INK,anchor='lm')
+        d.text((o+pad+int(50*s),cy),r[1],font=_font(16.5*s,'semibold') if key=='update' else flabel,fill=RED_RGB if key=='update' else INK,anchor='lm')
+    for text,x,cy,col in chip_specs: d.text((x,cy),text,font=fchip,fill=col,anchor='lm')
     return im
 
 RED_RGB=(215,25,32)
@@ -212,17 +236,17 @@ def launch(app):
     try: panel.attributes('-transparentcolor',KEY)
     except tk.TclError: pass
     pc=tk.Canvas(panel,bg=KEY,highlightthickness=0,bd=0); pc.pack()
-    ui={'hover':None,'img':None,'side':'left','notch':None,'launch':False,'tray':False}
+    ui={'hover':None,'img':None,'side':'left','notch':None,'launch':False,'tray':False,'update':None,'update_url':None,'busy':False}
     def autostart_enabled():
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER,REG_RUN) as key: winreg.QueryValueEx(key,'LongShot'); return True
         except OSError: return False
     def paint():
-        img=make_panel(psc,hover=ui['hover'],launch=ui['launch'],tray=ui['tray'],notch_side=ui['side'],notch_y=ui['notch'])
+        img=make_panel(psc,hover=ui['hover'],launch=ui['launch'],tray=ui['tray'],notch_side=ui['side'],notch_y=ui['notch'],update=ui['update'])
         ui['img']=ImageTk.PhotoImage(img,master=panel); pc.config(width=img.width,height=img.height); pc.delete('all'); pc.create_image(0,0,anchor='nw',image=ui['img'])
     def place_panel():
         bx,by=root.winfo_x(),root.winfo_y(); sw,sh=root.winfo_screenwidth(),root.winfo_screenheight()
-        W,H,rows,close,hmid=panel_layout(psc); n=int(NOTCH*psc); r=int(22*psc)
+        W,H,rows,close,hmid=panel_layout(psc,ui['update']); n=int(NOTCH*psc); r=int(22*psc)
         side='left' if bx+B+W+n+8<=sw else 'right'
         py=max(8,min(sh-H-8,by+B//2-(hmid+int(40*psc)))); notch=max(r+n,min(H-r-n,by+B//2-py))
         px=bx+B+2 if side=='left' else bx-(W+n)-2
@@ -234,7 +258,7 @@ def launch(app):
         if v: place_panel()
         else: panel.withdraw()
     def hit(x,y):
-        W,H,rows,close,hmid=panel_layout(psc); ox=int(NOTCH*psc) if ui['side']=='left' else 0; x-=ox
+        W,H,rows,close,hmid=panel_layout(psc,ui['update']); ox=int(NOTCH*psc) if ui['side']=='left' else 0; x-=ox
         if close[0]-6<=x<=close[2]+6 and close[1]-6<=y<=close[3]+6: return 'close'
         if not int(10*psc)<=x<=W-int(10*psc): return None
         for key,y0,y1 in rows:
@@ -253,7 +277,47 @@ def launch(app):
         h=hit(e.x,e.y)
         {'scroll':lambda:choose('scroll'),'region':lambda:choose('region'),'screen':lambda:choose('screen'),
          'dashboard':lambda:webbrowser.open('http://127.0.0.1:2121'),'launch':toggle_launch,'tray':to_tray,
-         'exit':quit_all,'close':lambda:set_expanded(False)}.get(h,lambda:None)()
+         'exit':quit_all,'close':lambda:set_expanded(False),'update':start_update}.get(h,lambda:None)()
+    def set_badge(on):
+        nonlocal bubble_img
+        bubble_img=ImageTk.PhotoImage(make_bubble(B,badge=on),master=root); bub.delete('all'); bub.create_image(0,0,anchor='nw',image=bubble_img)
+    def on_update(tag,url):
+        if ui['busy'] or ui['update']==tag: return
+        ui.update(update=tag,update_url=url); set_badge(True)
+        if expanded: place_panel()
+        try: tray.notify(f'LongShot {tag} is ready. Open the LongShot button and click Update.','Update available')
+        except Exception: pass
+    def checker():
+        time.sleep(15)
+        while not quitting:
+            try:
+                found=latest_release(app.VERSION)
+                if found: commands.put(lambda f=found:on_update(*f))
+            except Exception: pass
+            time.sleep(3*3600)
+    def start_update():
+        # Download in the background while LongShot keeps working; then install quietly and relaunch (a few seconds).
+        if ui['busy'] or not ui['update_url']: return
+        if app.job['state']=='running': messagebox.showinfo('LongShot','Finish the current capture first, then click Update.',parent=root); return
+        ui.update(busy=True,update='Downloading update…'); paint()
+        def work():
+            import urllib.request, tempfile, subprocess
+            try:
+                path=Path(tempfile.gettempdir())/('LongShot-Setup-'+ui_tag+'.exe')
+                req=urllib.request.Request(ui['update_url'],headers={'User-Agent':'LongShot-updater'})
+                with urllib.request.urlopen(req,timeout=60) as r, open(path,'wb') as f:
+                    while chunk:=r.read(1<<20): f.write(chunk)
+                def install():
+                    if app.job['state']=='running': root.after(2000,install); return
+                    subprocess.Popen([str(path),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1'],close_fds=True)
+                    quit_all()
+                commands.put(install)
+            except Exception as e:
+                def failed(msg=str(e)):
+                    ui.update(busy=False,update=ui_tag); paint(); messagebox.showerror('LongShot','Update download failed: '+msg,parent=root)
+                commands.put(failed)
+        ui_tag=ui['update_url'].split('/download/')[1].split('/')[0]
+        threading.Thread(target=work,daemon=True).start()
     pc.bind('<Motion>',hover); pc.bind('<Leave>',leave); pc.bind('<ButtonRelease-1>',act)
     def press(e):
         nonlocal drag,moved
@@ -286,6 +350,7 @@ def launch(app):
     icon=make_bubble(64).convert('RGBA'); icon.putdata([(0,0,0,0) if p[:3]==KEY_RGB else p for p in icon.getdata()])
     tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Scrolling capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
     threading.Thread(target=tray.run,daemon=True).start()
+    if getattr(sys,'frozen',False): threading.Thread(target=checker,daemon=True).start()
     failed=[str(i) for i in (1,2,3) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]
     if failed: root.after(500,lambda:messagebox.showwarning('LongShot','Could not register Ctrl + '+', Ctrl + '.join(failed)+'. Use the floating menu instead.'))
     def poll():

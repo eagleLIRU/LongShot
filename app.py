@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from PIL import Image
 from capture import browser_capture,desktop_capture
 ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
+VERSION='1.2.5'
 lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
 def run(data):
     global job
@@ -47,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path=='/live':
             if LIVE.is_file(): self.send(LIVE.read_bytes(),'image/png')
             else: self.j({'error':'No preview'},404)
-        elif path=='/health': self.j({'app':'LongShot','version':'1.2.4'})
+        elif path=='/health': self.j({'app':'LongShot','version':VERSION})
         elif path=='/status': self.j(job.copy())
         elif path=='/history': self.j([{'file':p.name,'bytes':p.stat().st_size} for p in sorted(OUT.glob('*.png'),reverse=True)])
         elif re.fullmatch(r'/image/[\w-]+\.png',path):

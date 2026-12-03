@@ -7,7 +7,7 @@ Replies:   {"ok":true,...} or {"ok":false,"error":"..."}
 import base64, json, os, re, struct, sys, time, uuid, webbrowser
 from pathlib import Path
 
-VERSION='1.2.4'
+VERSION='1.2.5'
 DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot'
 OUT=DATA/'Screenshots'
 MAX_PNG=60*1024*1024

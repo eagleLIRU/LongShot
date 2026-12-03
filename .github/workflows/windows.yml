@@ -76,7 +76,14 @@ jobs:
           Write-Host "Native host replies: $($replies | ConvertTo-Json -Compress)"
           if (-not $replies[0].ok -or $replies[0].version -ne $want) { throw 'Native host ping failed' }
           if (-not $replies[1].ok -or -not (Test-Path (Join-Path $env:LOCALAPPDATA "LongShot\Screenshots\$($replies[1].file)"))) { throw 'Native host save failed' }
-          Stop-Process -Id $app.Id -Force
+          # Update path: install over the running app with /UPDATE=1; it must close the old app and relaunch the new one
+          $u1 = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1' -Wait -PassThru
+          if ($u1.ExitCode -ne 0) { throw "Update install exited with $($u1.ExitCode)" }
+          $back = $false
+          for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 2; try { if ((Invoke-RestMethod -Uri 'http://127.0.0.1:2121/health' -TimeoutSec 3).version -eq $want) { $back = $true; break } } catch {} }
+          if (-not $back) { throw 'LongShot did not relaunch after the update install' }
+          Write-Host 'Update install relaunched LongShot'
+          Get-Process LongShot -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 2
           $u = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "Uninstaller exited with $($u.ExitCode)" }

@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.5
+
+Automatic updates: LongShot checks GitHub for new releases while it runs. A green dot on the floating button, an "Update to …" item in its menu and a Windows notification show when one is ready. One click downloads it in the background, installs it quietly and reopens LongShot within seconds.
+
 ## 1.2.4
 
 Floating controller: smaller button and more compact menu, the menu opens when you hover over the button, and clicking anywhere outside closes it.
