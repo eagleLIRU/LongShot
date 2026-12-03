@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.4
+
+Floating controller: smaller button and more compact menu, the menu opens when you hover over the button, and clicking anywhere outside closes it.
+
 ## 1.2.3
 
 Chrome and Edge companion now connects to the desktop app through native messaging: captures go straight into LongShot history and open in Studio. Code signing through SignPath Foundation is prepared and switches on once approved.

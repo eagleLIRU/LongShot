@@ -1,5 +1,5 @@
 """Windows floating capture controller. UI stays on Tk main thread."""
-import ctypes, os, sys, threading, queue, webbrowser, json
+import ctypes, os, sys, threading, queue, webbrowser, json, time
 from pathlib import Path
 from ctypes import wintypes
 import tkinter as tk
@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageGrab
 RED='#D71920'; ROOT=Path(__file__).resolve().parent
 KEY='#010203'; KEY_RGB=(1,2,3)
 PANEL_BG=(248,240,241); INK=(36,32,34); ICON=(178,22,30); CHIP=(236,229,230); DIVIDER=(226,215,217); HOVER=(240,226,228); TOGGLE_OFF=(214,207,209)
-PANEL_W=360; NOTCH=10; BUBBLE=64
+PANEL_W=360; NOTCH=10; BUBBLE=48; PANEL_SCALE=0.8
 ROWS=[('scroll','Scrolling capture','Ctrl + 1'),('region','Draw capture area','Ctrl + 2'),('screen','Full screenshot','Ctrl + 3'),None,('dashboard','Open dashboard',None),None,('launch','Launch at sign-in','toggle'),('tray','Hide to system tray','toggle'),None,('exit','Exit LongShot',None)]
 
 def bounds(x1,y1,x2,y2):
@@ -205,6 +205,7 @@ def launch(app):
     for w in (root,):
         try: w.attributes('-transparentcolor',KEY)
         except tk.TclError: pass
+    psc=sc*PANEL_SCALE
     B=int(BUBBLE*sc); bubble_img=ImageTk.PhotoImage(make_bubble(B),master=root)
     bub=tk.Canvas(root,width=B,height=B,bg=KEY,highlightthickness=0,bd=0,cursor='hand2'); bub.pack(); bub.create_image(0,0,anchor='nw',image=bubble_img)
     panel=tk.Toplevel(root); panel.overrideredirect(True); panel.attributes('-topmost',True); panel.configure(bg=KEY); panel.withdraw()
@@ -217,13 +218,13 @@ def launch(app):
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER,REG_RUN) as key: winreg.QueryValueEx(key,'LongShot'); return True
         except OSError: return False
     def paint():
-        img=make_panel(sc,hover=ui['hover'],launch=ui['launch'],tray=ui['tray'],notch_side=ui['side'],notch_y=ui['notch'])
+        img=make_panel(psc,hover=ui['hover'],launch=ui['launch'],tray=ui['tray'],notch_side=ui['side'],notch_y=ui['notch'])
         ui['img']=ImageTk.PhotoImage(img,master=panel); pc.config(width=img.width,height=img.height); pc.delete('all'); pc.create_image(0,0,anchor='nw',image=ui['img'])
     def place_panel():
         bx,by=root.winfo_x(),root.winfo_y(); sw,sh=root.winfo_screenwidth(),root.winfo_screenheight()
-        W,H,rows,close,hmid=panel_layout(sc); n=int(NOTCH*sc); r=int(22*sc)
+        W,H,rows,close,hmid=panel_layout(psc); n=int(NOTCH*psc); r=int(22*psc)
         side='left' if bx+B+W+n+8<=sw else 'right'
-        py=max(8,min(sh-H-8,by+B//2-(hmid+int(40*sc)))); notch=max(r+n,min(H-r-n,by+B//2-py))
+        py=max(8,min(sh-H-8,by+B//2-(hmid+int(40*psc)))); notch=max(r+n,min(H-r-n,by+B//2-py))
         px=bx+B+2 if side=='left' else bx-(W+n)-2
         ui.update(side=side,notch=notch,launch=autostart_enabled(),tray=False,hover=None); paint()
         panel.geometry(f'{W+n}x{H}{px:+d}{py:+d}'); panel.deiconify(); panel.lift()
@@ -233,9 +234,9 @@ def launch(app):
         if v: place_panel()
         else: panel.withdraw()
     def hit(x,y):
-        W,H,rows,close,hmid=panel_layout(sc); ox=int(NOTCH*sc) if ui['side']=='left' else 0; x-=ox
+        W,H,rows,close,hmid=panel_layout(psc); ox=int(NOTCH*psc) if ui['side']=='left' else 0; x-=ox
         if close[0]-6<=x<=close[2]+6 and close[1]-6<=y<=close[3]+6: return 'close'
-        if not int(10*sc)<=x<=W-int(10*sc): return None
+        if not int(10*psc)<=x<=W-int(10*psc): return None
         for key,y0,y1 in rows:
             if key and y0<=y<y1: return key
         return None
@@ -269,8 +270,18 @@ def launch(app):
         if moved:
             save()
             if expanded: root.update_idletasks(); place_panel()
+        elif time.monotonic()-ui.get('hover_opened',0)<0.8: set_expanded(True)
         else: set_expanded(not expanded)
+    def enter(e):
+        def open_on_hover():
+            if not expanded and not drag_active() and not active and root.winfo_viewable():
+                ui['hover_opened']=time.monotonic(); set_expanded(True)
+        ui['hover_job']=root.after(200,open_on_hover)
+    def leave_bubble(e):
+        if ui.get('hover_job'): root.after_cancel(ui.pop('hover_job'))
+    def drag_active(): return bool(u.GetAsyncKeyState(0x01)&0x8000)
     bub.bind('<ButtonPress-1>',press); bub.bind('<B1-Motion>',motion); bub.bind('<ButtonRelease-1>',release)
+    bub.bind('<Enter>',enter); bub.bind('<Leave>',leave_bubble)
     root.geometry(f"{B}x{B}{int(settings.get('x',root.winfo_screenwidth()-B-24)):+d}{int(settings.get('y',120)):+d}")
     icon=make_bubble(64).convert('RGBA'); icon.putdata([(0,0,0,0) if p[:3]==KEY_RGB else p for p in icon.getdata()])
     tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Scrolling capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
@@ -284,6 +295,10 @@ def launch(app):
             mode={1:'scroll',2:'region',3:'screen'}.get(msg.wParam)
             if mode: choose(mode)
         if active and u.GetAsyncKeyState(0x1b)&0x8000: cancel()
+        if expanded and u.GetAsyncKeyState(0x01)&0x8000:
+            pt=wintypes.POINT(); u.GetCursorPos(ctypes.byref(pt))
+            inside=lambda w:w.winfo_viewable() and w.winfo_rootx()<=pt.x<w.winfo_rootx()+w.winfo_width() and w.winfo_rooty()<=pt.y<w.winfo_rooty()+w.winfo_height()
+            if not inside(root) and not inside(panel): set_expanded(False)
         while not commands.empty():
             commands.get()()
             if quitting: return
