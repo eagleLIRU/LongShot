@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -77,7 +78,9 @@ jobs:
           if (-not $replies[0].ok -or $replies[0].version -ne $want) { throw 'Native host ping failed' }
           if (-not $replies[1].ok -or -not (Test-Path (Join-Path $env:LOCALAPPDATA "LongShot\Screenshots\$($replies[1].file)"))) { throw 'Native host save failed' }
           # Update path: install over the running app with /UPDATE=1; it must close the old app and relaunch the new one
-          $u1 = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1' -Wait -PassThru
+          # Not -Wait: that waits for the relaunched LongShot too, which never exits
+          $u1 = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1' -PassThru
+          if (-not $u1.WaitForExit(300000)) { throw 'Update install did not finish in 5 minutes' }
           if ($u1.ExitCode -ne 0) { throw "Update install exited with $($u1.ExitCode)" }
           $back = $false
           for ($i = 0; $i -lt 45; $i++) { Start-Sleep -Seconds 2; try { if ((Invoke-RestMethod -Uri 'http://127.0.0.1:2121/health' -TimeoutSec 3).version -eq $want) { $back = $true; break } } catch {} }
