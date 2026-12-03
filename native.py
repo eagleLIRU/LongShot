@@ -7,9 +7,128 @@ from tkinter import messagebox
 from PIL import Image, ImageDraw, ImageGrab
 
 RED='#D71920'; ROOT=Path(__file__).resolve().parent
+KEY='#010203'; KEY_RGB=(1,2,3)
+PANEL_BG=(248,240,241); INK=(36,32,34); ICON=(178,22,30); CHIP=(236,229,230); DIVIDER=(226,215,217); HOVER=(240,226,228); TOGGLE_OFF=(214,207,209)
+PANEL_W=360; NOTCH=10; BUBBLE=64
+ROWS=[('scroll','Scrolling capture','Ctrl + 1'),('region','Draw capture area','Ctrl + 2'),('screen','Full screenshot','Ctrl + 3'),None,('dashboard','Open dashboard',None),None,('launch','Launch at sign-in','toggle'),('tray','Hide to system tray','toggle'),None,('exit','Exit LongShot',None)]
 
 def bounds(x1,y1,x2,y2):
     return (min(x1,x2),min(y1,y2),max(x1,x2),max(y1,y2))
+
+def _font(px,weight='regular'):
+    from PIL import ImageFont
+    names={'regular':['segoeui.ttf','DejaVuSans.ttf'],'semibold':['seguisb.ttf','segoeuib.ttf','DejaVuSans-Bold.ttf'],'bold':['segoeuib.ttf','DejaVuSans-Bold.ttf']}[weight]
+    dirs=[Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts',Path('/usr/share/fonts/truetype/dejavu')]
+    for n in names:
+        for d in dirs:
+            if (d/n).is_file(): return ImageFont.truetype(str(d/n),max(8,int(px)))
+    return ImageFont.load_default()
+
+def _icon(name,size,color=ICON,bg=PANEL_BG,width=1.7):
+    """Line icon on a 24-unit grid, supersampled for smooth edges."""
+    k=8; S=size*k; im=Image.new('RGB',(S,S),bg); d=ImageDraw.Draw(im); u=S/24; w=max(1,int(width*u))
+    P=lambda *pts:[(x*u,y*u) for x,y in pts]
+    def brackets(a=4,b=20,l=5):
+        for (x,y,dx,dy) in ((a,a,1,1),(b,a,-1,1),(a,b,1,-1),(b,b,-1,-1)):
+            d.line(P((x,y+dy*l),(x,y),(x+dx*l,y)),fill=color,width=w,joint='curve')
+    if name=='scroll':
+        d.line(P((12,3),(12,21)),fill=color,width=w); d.line(P((8,7),(12,3),(16,7)),fill=color,width=w,joint='curve'); d.line(P((8,17),(12,21),(16,17)),fill=color,width=w,joint='curve')
+    elif name=='region':
+        for a,b in (((3,5),(21,5)),((3,19),(21,19)),((3,5),(3,19)),((21,5),(21,19))):
+            n=3
+            for i in range(n):
+                t0=(i+0.2)/n; t1=t0+0.6/n
+                d.line(P((a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0),(a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1)),fill=color,width=w)
+    elif name in ('screen','brand'): brackets()
+    elif name=='dashboard':
+        d.line(P((3,20),(21,20)),fill=color,width=w)
+        for x0,y0 in ((5,14),(9.5,9),(14,5),(18.5,11)): d.rectangle(P((x0,y0),(x0+2.6,20)),outline=color,width=w)
+    elif name=='launch':
+        d.rounded_rectangle(P((5,6),(19,16)),radius=1.2*u,outline=color,width=w); d.line(P((2.5,19),(21.5,19)),fill=color,width=w)
+    elif name=='tray':
+        d.line(P((12,3),(12,15)),fill=color,width=w); d.line(P((7.5,10.5),(12,15),(16.5,10.5)),fill=color,width=w,joint='curve'); d.line(P((4,15),(4,20),(20,20),(20,15)),fill=color,width=w,joint='curve')
+    elif name=='exit':
+        d.arc(P((4.5,4.5),(19.5,19.5)),start=-60,end=240,fill=color,width=w); d.line(P((12,2.5),(12,11)),fill=color,width=w)
+    elif name=='close':
+        d.line(P((6,6),(18,18)),fill=color,width=w); d.line(P((18,6),(6,18)),fill=color,width=w)
+    return im.resize((size,size),Image.LANCZOS)
+
+def make_bubble(d):
+    """Round red capture button; outside pixels are KEY so the window is transparent there."""
+    k=6; S=d*k; im=Image.new('RGBA',(S,S),(0,0,0,0)); dr=ImageDraw.Draw(im)
+    dr.ellipse((0,0,S-1,S-1),fill=(246,222,224,255))
+    ring=int(S*.055)
+    top,bot=(232,58,58),(186,18,26)
+    grad=Image.new('RGBA',(S,S)); gd=ImageDraw.Draw(grad)
+    for y in range(S):
+        t=y/S; gd.line([(0,y),(S,y)],fill=tuple(int(top[i]+(bot[i]-top[i])*t) for i in range(3))+(255,))
+    mask=Image.new('L',(S,S),0); ImageDraw.Draw(mask).ellipse((ring,ring,S-1-ring,S-1-ring),fill=255)
+    im.paste(grad,(0,0),mask)
+    u=S/64; w=int(4.2*u); a,b,l=21*u,43*u,7*u
+    for (x,y,dx,dy) in ((a,a,1,1),(b,a,-1,1),(a,b,1,-1),(b,b,-1,-1)):
+        dr.line([(x,y+dy*l),(x,y),(x+dx*l,y)],fill='white',width=w,joint='curve')
+    im=im.resize((d,d),Image.LANCZOS)
+    out=Image.new('RGB',(d,d),KEY_RGB); alpha=im.split()[3].point(lambda v:255 if v>110 else 0)
+    flat=Image.new('RGB',(d,d),(246,222,224)); flat.paste(im.convert('RGB'),(0,0),im.split()[3])
+    out.paste(flat,(0,0),alpha); return out
+
+def panel_layout(s):
+    """Return (width, height, rows[(key,y0,y1)], close_rect, header_mid) in device pixels for scale s."""
+    pad=int(20*s); y=int(16*s); header=int(52*s); header_mid=y+header//2; y+=header+int(4*s); rows=[]
+    for r in ROWS:
+        if r is None: y+=int(13*s); rows.append((None,y-int(7*s),y-int(7*s))); continue
+        h=int(46*s); rows.append((r[0],y,y+h)); y+=h
+    y+=int(14*s); W=int(PANEL_W*s)
+    close=(W-pad-int(30*s),header_mid-int(15*s),W-pad,header_mid+int(15*s))
+    return W,y,rows,close,header_mid
+
+def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=None):
+    W,H,rows,close,hmid=panel_layout(s); n=int(NOTCH*s); k=3
+    full=Image.new('RGB',((W+n)*k,H*k),PANEL_BG); d=ImageDraw.Draw(full)
+    mask=Image.new('L',((W+n)*k,H*k),0); md=ImageDraw.Draw(mask)
+    ox=n*k if notch_side=='left' else 0; r=int(22*s)*k
+    md.rounded_rectangle((ox,0,ox+W*k-1,H*k-1),radius=r,fill=255)
+    ny=(notch_y if notch_y is not None else hmid+int(40*s))*k
+    if notch_side=='left': md.polygon([(ox+2*k,ny-n*k),(0,ny),(ox+2*k,ny+n*k)],fill=255)
+    else: md.polygon([(W*k-2*k,ny-n*k),((W+n)*k-1,ny),(W*k-2*k,ny+n*k)],fill=255)
+    pad=int(20*s)
+    for key,y0,y1 in rows:
+        if key is None: d.line(((ox+pad*k,y0*k),(ox+(W-pad)*k,y0*k)),fill=DIVIDER,width=max(1,int(s*k)))
+        elif key==hover: d.rounded_rectangle((ox+int(10*s)*k,y0*k+2*k,ox+(W-int(10*s))*k,y1*k-2*k),radius=int(10*s)*k,fill=HOVER)
+    if hover=='close': d.ellipse(tuple(v*k+(ox if i%2==0 else 0) for i,v in enumerate(close)),fill=HOVER)
+    def toggle(cx,cy,on):
+        tw,th=int(46*s)*k,int(26*s)*k; x0,y0=cx-tw//2,cy-th//2
+        d.rounded_rectangle((x0,y0,x0+tw,y0+th),radius=th//2,fill=(RED_RGB if on else TOGGLE_OFF))
+        kr=th//2-int(3*s)*k; kx=x0+tw-th//2 if on else x0+th//2
+        d.ellipse((kx-kr,cy-kr,kx+kr,cy+kr),fill=(255,255,255))
+    # chips & toggles (shapes) at supersample
+    fchip=_font(14.5*s); chip_specs=[]
+    for (key,y0,y1),r in zip(rows,ROWS):
+        if r is None: continue
+        cy=(y0+y1)//2
+        if r[2]=='toggle': toggle(ox+(W-pad-int(24*s))*k,cy*k,{'launch':launch,'tray':tray}[key])
+        elif r[2]:
+            tw=int(fchip.getlength(r[2])); cw=tw+int(26*s); ch=int(30*s); x1=W-pad; x0=x1-cw
+            d.rounded_rectangle(((ox//k+x0)*k,(cy-ch//2)*k,(ox//k+x1)*k,(cy+ch//2)*k),radius=int(8*s)*k,fill=CHIP)
+            chip_specs.append((r[2],ox//k+x0+int(13*s),cy))
+    im=full.resize((W+n,H),Image.LANCZOS)
+    shape=mask.resize((W+n,H),Image.LANCZOS).point(lambda v:255 if v>=128 else 0)
+    out=Image.new('RGB',(W+n,H),KEY_RGB); out.paste(im,(0,0),shape); im=out
+    d=ImageDraw.Draw(im); o=ox//k
+    # header
+    isz=int(30*s); im.paste(_icon('brand',isz,color=RED_RGB,width=2.3,bg=PANEL_BG),(o+pad+int(4*s),hmid-isz//2))
+    d.text((o+pad+int(46*s),hmid),'LongShot',font=_font(23*s,'bold'),fill=INK,anchor='lm')
+    csz=int(22*s); im.paste(_icon('close',csz,color=INK,width=1.6,bg=HOVER if hover=='close' else PANEL_BG),(o+(close[0]+close[2])//2-csz//2,hmid-csz//2))
+    flabel=_font(16.5*s)
+    for (key,y0,y1),r in zip(rows,ROWS):
+        if r is None: continue
+        cy=(y0+y1)//2; bg=HOVER if key==hover else PANEL_BG; isz=int(26*s)
+        im.paste(_icon(key,isz,bg=bg),(o+pad+int(6*s),cy-isz//2))
+        d.text((o+pad+int(50*s),cy),r[1],font=flabel,fill=INK,anchor='lm')
+    for text,x,cy in chip_specs: d.text((x,cy),text,font=fchip,fill=INK,anchor='lm')
+    return im
+
+RED_RGB=(215,25,32)
 
 def launch(app):
     import winreg, pystray
@@ -22,8 +141,7 @@ def launch(app):
     def save():
         settings.update(x=root.winfo_x(),y=root.winfo_y()); cfg.write_text(json.dumps(settings))
     def autostart():
-        keypath=r'Software\Microsoft\Windows\CurrentVersion\Run'
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER,keypath) as key:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER,REG_RUN) as key:
             try: winreg.QueryValueEx(key,'LongShot'); enabled=True
             except FileNotFoundError: enabled=False
             if enabled:
@@ -31,8 +149,10 @@ def launch(app):
             elif messagebox.askyesno('LongShot','Allow LongShot to start automatically when you sign in to Windows?',parent=root):
                 exe=Path(sys.executable).with_name('pythonw.exe'); exe=exe if exe.exists() else Path(sys.executable)
                 winreg.SetValueEx(key,'LongShot',0,winreg.REG_SZ,f'"{sys.executable}" --no-open' if getattr(sys,'frozen',False) else f'"{exe}" "{ROOT / "app.py"}" --no-open')
-    def show(): root.deiconify(); root.lift()
-    def hide(): root.withdraw()
+    def show():
+        root.deiconify(); root.lift()
+        if expanded: place_panel()
+    def hide(): panel.withdraw(); root.withdraw()
     def quit_all():
         nonlocal quitting
         quitting=True
@@ -78,29 +198,81 @@ def launch(app):
             if b[2]-b[0]<10 or b[3]-b[1]<10: active=False; show(); return
             root.after(250,lambda:start(mode,b))
         c.bind('<ButtonPress-1>',down); c.bind('<B1-Motion>',move); c.bind('<ButtonRelease-1>',up); selector.bind('<Escape>',lambda e:cancel()); selector.focus_force()
-    def render():
-        for child in root.winfo_children(): child.destroy()
-        top=tk.Label(root,text='◉  LongShot' if expanded else '◉',bg=RED,fg='white',font=('Segoe UI',12 if expanded else 20,'bold'),padx=10,pady=6,cursor='hand2'); top.pack(fill='x')
-        def press(e):
-            nonlocal drag,moved
-            drag=(e.x_root-root.winfo_x(),e.y_root-root.winfo_y()); moved=False
-        def motion(e):
-            nonlocal moved
-            if drag:
-                nx,ny=e.x_root-drag[0],e.y_root-drag[1]
-                if abs(nx-root.winfo_x())+abs(ny-root.winfo_y())>3: moved=True
-                if moved: root.geometry(f'{nx:+d}{ny:+d}')
-        def release(e):
-            nonlocal expanded
-            if moved: save()
-            else: expanded=not expanded; render()
-        top.bind('<ButtonPress-1>',press); top.bind('<B1-Motion>',motion); top.bind('<ButtonRelease-1>',release)
-        if expanded:
-            panel=tk.Frame(root,bg='white',padx=5,pady=5); panel.pack(fill='both')
-            for label,fn in [('Scrolling capture     Ctrl + 1',lambda:choose('scroll')),('Draw capture area    Ctrl + 2',lambda:choose('region')),('Full screenshot         Ctrl + 3',lambda:choose('screen')),('Open dashboard',lambda:webbrowser.open('http://127.0.0.1:2121')),('Launch at sign-in…',autostart),('Hide to system tray',hide),('Exit LongShot',quit_all)]:
-                tk.Button(panel,text=label,command=fn,anchor='w',bg='white',fg='#252525',activebackground='#fce8e8',relief='flat',font=('Segoe UI',10),padx=10,pady=7).pack(fill='x')
-    render(); root.update_idletasks(); root.geometry(f"{int(settings.get('x',root.winfo_screenwidth()-85)):+d}{int(settings.get('y',120)):+d}")
-    icon=Image.new('RGB',(64,64),RED); d=ImageDraw.Draw(icon); d.rounded_rectangle((15,15,49,49),radius=7,outline='white',width=5); d.line((22,32,42,32),fill='white',width=4)
+    from PIL import ImageTk
+    REG_RUN=r'Software\Microsoft\Windows\CurrentVersion\Run'
+    sc=max(1.0,root.winfo_fpixels('1i')/96)
+    root.configure(bg=KEY)
+    for w in (root,):
+        try: w.attributes('-transparentcolor',KEY)
+        except tk.TclError: pass
+    B=int(BUBBLE*sc); bubble_img=ImageTk.PhotoImage(make_bubble(B),master=root)
+    bub=tk.Canvas(root,width=B,height=B,bg=KEY,highlightthickness=0,bd=0,cursor='hand2'); bub.pack(); bub.create_image(0,0,anchor='nw',image=bubble_img)
+    panel=tk.Toplevel(root); panel.overrideredirect(True); panel.attributes('-topmost',True); panel.configure(bg=KEY); panel.withdraw()
+    try: panel.attributes('-transparentcolor',KEY)
+    except tk.TclError: pass
+    pc=tk.Canvas(panel,bg=KEY,highlightthickness=0,bd=0); pc.pack()
+    ui={'hover':None,'img':None,'side':'left','notch':None,'launch':False,'tray':False}
+    def autostart_enabled():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,REG_RUN) as key: winreg.QueryValueEx(key,'LongShot'); return True
+        except OSError: return False
+    def paint():
+        img=make_panel(sc,hover=ui['hover'],launch=ui['launch'],tray=ui['tray'],notch_side=ui['side'],notch_y=ui['notch'])
+        ui['img']=ImageTk.PhotoImage(img,master=panel); pc.config(width=img.width,height=img.height); pc.delete('all'); pc.create_image(0,0,anchor='nw',image=ui['img'])
+    def place_panel():
+        bx,by=root.winfo_x(),root.winfo_y(); sw,sh=root.winfo_screenwidth(),root.winfo_screenheight()
+        W,H,rows,close,hmid=panel_layout(sc); n=int(NOTCH*sc); r=int(22*sc)
+        side='left' if bx+B+W+n+8<=sw else 'right'
+        py=max(8,min(sh-H-8,by+B//2-(hmid+int(40*sc)))); notch=max(r+n,min(H-r-n,by+B//2-py))
+        px=bx+B+2 if side=='left' else bx-(W+n)-2
+        ui.update(side=side,notch=notch,launch=autostart_enabled(),tray=False,hover=None); paint()
+        panel.geometry(f'{W+n}x{H}{px:+d}{py:+d}'); panel.deiconify(); panel.lift()
+    def set_expanded(v):
+        nonlocal expanded
+        expanded=v
+        if v: place_panel()
+        else: panel.withdraw()
+    def hit(x,y):
+        W,H,rows,close,hmid=panel_layout(sc); ox=int(NOTCH*sc) if ui['side']=='left' else 0; x-=ox
+        if close[0]-6<=x<=close[2]+6 and close[1]-6<=y<=close[3]+6: return 'close'
+        if not int(10*sc)<=x<=W-int(10*sc): return None
+        for key,y0,y1 in rows:
+            if key and y0<=y<y1: return key
+        return None
+    def hover(e):
+        h=hit(e.x,e.y)
+        if h!=ui['hover']: ui['hover']=h; paint(); pc.config(cursor='hand2' if h else '')
+    def leave(e):
+        if ui['hover']: ui['hover']=None; paint()
+    def toggle_launch():
+        autostart(); ui['launch']=autostart_enabled(); paint()
+    def to_tray():
+        ui['tray']=True; paint(); root.after(180,hide)
+    def act(e):
+        h=hit(e.x,e.y)
+        {'scroll':lambda:choose('scroll'),'region':lambda:choose('region'),'screen':lambda:choose('screen'),
+         'dashboard':lambda:webbrowser.open('http://127.0.0.1:2121'),'launch':toggle_launch,'tray':to_tray,
+         'exit':quit_all,'close':lambda:set_expanded(False)}.get(h,lambda:None)()
+    pc.bind('<Motion>',hover); pc.bind('<Leave>',leave); pc.bind('<ButtonRelease-1>',act)
+    def press(e):
+        nonlocal drag,moved
+        drag=(e.x_root-root.winfo_x(),e.y_root-root.winfo_y()); moved=False
+    def motion(e):
+        nonlocal moved
+        if drag:
+            nx,ny=e.x_root-drag[0],e.y_root-drag[1]
+            if abs(nx-root.winfo_x())+abs(ny-root.winfo_y())>3: moved=True
+            if moved:
+                root.geometry(f'{nx:+d}{ny:+d}')
+                if expanded: panel.withdraw()
+    def release(e):
+        if moved:
+            save()
+            if expanded: root.update_idletasks(); place_panel()
+        else: set_expanded(not expanded)
+    bub.bind('<ButtonPress-1>',press); bub.bind('<B1-Motion>',motion); bub.bind('<ButtonRelease-1>',release)
+    root.geometry(f"{B}x{B}{int(settings.get('x',root.winfo_screenwidth()-B-24)):+d}{int(settings.get('y',120)):+d}")
+    icon=make_bubble(64).convert('RGBA'); icon.putdata([(0,0,0,0) if p[:3]==KEY_RGB else p for p in icon.getdata()])
     tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Scrolling capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
     threading.Thread(target=tray.run,daemon=True).start()
     failed=[str(i) for i in (1,2,3) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]

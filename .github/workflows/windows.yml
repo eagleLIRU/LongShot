@@ -17,7 +17,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest pyinstaller
       - run: python -m pytest test_capture.py test_logic.py -q
-      - run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name LongShot --add-data 'index.html;.' --add-data 'editor.html;.' --add-data 'editor.js;.' --collect-all playwright --hidden-import pystray._win32 app.py
+      - run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name LongShot --add-data 'index.html;.' --add-data 'editor.html;.' --add-data 'editor.js;.' --collect-all playwright --hidden-import pystray._win32 --hidden-import PIL.ImageTk app.py
       - run: choco install innosetup --yes --no-progress
       - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\LongShot.iss'
       - name: Test installer (silent install, launch, health check, uninstall)
@@ -31,12 +31,13 @@ jobs:
           $exe = Join-Path $dir 'LongShot.exe'
           if (-not (Test-Path $exe)) { throw "LongShot.exe not installed at $exe" }
           $app = Start-Process -FilePath $exe -PassThru
+          $want = ((Select-String -Path installer\LongShot.iss -Pattern '^AppVersion=(.+)$').Matches[0].Groups[1].Value).Trim()
           $ok = $false
           for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep -Seconds 2
             try {
               $h = Invoke-RestMethod -Uri 'http://127.0.0.1:2121/health' -TimeoutSec 3
-              if ($h.app -eq 'LongShot' -and $h.version -eq '1.2.0') { $ok = $true; break }
+              if ($h.app -eq 'LongShot' -and $h.version -eq $want) { $ok = $true; break }
             } catch { $lastErr = $_ | Out-String }
             if ($app.HasExited) { throw "LongShot.exe exited early with code $($app.ExitCode)" }
           }
@@ -61,19 +62,20 @@ jobs:
         with:
           name: LongShot-Windows
           path: release/LongShot-Setup.exe
-      - name: Publish GitHub Release (tag push, or first build of a new version on main)
+      - name: Publish installer to the public LongShot-Releases repo (tag push, or first build of a new version on main)
         if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASES_REPO: eagleLIRU/LongShot-Releases
         run: |
-          if ('${{ github.ref_type }}' -eq 'tag') { $tag = '${{ github.ref_name }}' }
-          else {
-            $line = Select-String -Path installer\LongShot.iss -Pattern '^AppVersion=(.+)$' | Select-Object -First 1
-            $tag = 'v' + $line.Matches[0].Groups[1].Value.Trim()
-          }
-          gh release view $tag 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag already exists; not republishing."; exit 0 }
+          if (-not $env:GH_TOKEN) { throw 'RELEASES_TOKEN secret is missing: add a fine-grained token with Contents read/write on LongShot-Releases.' }
+          $line = Select-String -Path installer\LongShot.iss -Pattern '^AppVersion=(.+)$' | Select-Object -First 1
+          $version = $line.Matches[0].Groups[1].Value.Trim()
+          $tag = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { "v$version" }
+          gh release view $tag --repo $env:RELEASES_REPO 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag already exists in $env:RELEASES_REPO; not republishing."; exit 0 }
           $global:LASTEXITCODE = 0
-          gh release create $tag release/LongShot-Setup.exe --target '${{ github.sha }}' --title "LongShot $tag" --generate-notes
+          $notes = "LongShot $version for Windows. Download LongShot-Setup.exe below and run it. The installer is not code-signed, so Windows SmartScreen may ask you to confirm (More info, then Run anyway)."
+          gh release create $tag release/LongShot-Setup.exe --repo $env:RELEASES_REPO --title "LongShot $version" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
