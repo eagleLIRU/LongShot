@@ -115,3 +115,7 @@ Contributions are welcome.
 - Multi-monitor setups and display scaling need more real-world testing.
 - Automatic sticky-header removal, a selection magnifier and automatic updates aren't available yet.
 - The Chrome companion isn't on the Chrome Web Store and doesn't yet connect to the desktop app.
+
+## License
+
+LongShot is free software under the [MIT License](LICENSE). By contributing, you agree that your contributions are licensed under the same terms.
