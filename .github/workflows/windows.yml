@@ -1,0 +1,28 @@
+name: Windows build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest pyinstaller
+      - run: python -m pytest test_capture.py test_logic.py -q
+      - run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name LongShot --add-data 'index.html;.' --add-data 'editor.html;.' --add-data 'editor.js;.' --collect-all playwright --hidden-import pystray._win32 app.py
+      - run: choco install innosetup --yes --no-progress
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\LongShot.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LongShot-Windows
+          path: release/LongShot-Setup.exe
+      - if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} release/LongShot-Setup.exe --generate-notes

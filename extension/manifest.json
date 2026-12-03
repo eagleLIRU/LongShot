@@ -1,0 +1,1 @@
+{"manifest_version":3,"name":"LongShot Capture","version":"1.2.0","description":"Capture the active Chrome tab at original resolution.","permissions":["activeTab","debugger","downloads","scripting"],"action":{"default_popup":"popup.html"}}

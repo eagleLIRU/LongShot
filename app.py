@@ -1,0 +1,83 @@
+import json, threading, uuid, os, webbrowser, re, time
+from pathlib import Path
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlsplit
+from PIL import Image
+from capture import browser_capture,desktop_capture
+ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
+lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
+def run(data):
+    global job
+    LIVE.unlink(missing_ok=True)
+    label=data.get('mode','capture')
+    if label=='web':
+        raw=str(data.get('url',''))
+        try: label=urlsplit(raw if '://' in raw else 'https://'+raw).hostname or 'web'
+        except ValueError: label='web'
+    label=re.sub(r'[^a-zA-Z0-9_-]','-',label)[:65] or 'capture'
+    p=OUT/(label+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:5]+'.png')
+    def progress(msg,n): job.update(message=msg,progress=n)
+    def preview(im):
+        tmp=LIVE.with_suffix('.tmp'); im.save(tmp,format='PNG'); os.replace(tmp,LIVE); job['preview']=time.time_ns()
+    try:
+        mode=data['mode']; progress('Preparing capture',2)
+        if mode=='web':
+            url=data['url'].strip(); url=url if '://' in url else 'https://'+url; u=urlsplit(url)
+            if u.scheme not in ('http','https') or not u.hostname: raise ValueError('Enter a valid HTTP or HTTPS URL.')
+            browser_capture(url,p,progress,stop,int(data.get('width',1440)))
+        else:
+            region=data.get('region') or None
+            if region and (len(region)!=4 or region[2]<=region[0] or region[3]<=region[1]): raise ValueError('Invalid capture region.')
+            desktop_capture(mode,p,progress,stop,region,max(1,min(10,int(data.get('steps',2)))),max(1,min(150,int(data.get('limit',40)))),delay=int(data.get('delay',5)),all_screens=bool(data.get('all_screens',False)),preview=preview)
+        with Image.open(p) as im: w,h=im.size
+        job.update(state='done',message='Capture complete',progress=100,file=p.name,width=w,height=h)
+    except Exception as e:
+        p.unlink(missing_ok=True); job.update(state='cancelled' if stop.is_set() else 'error',message='Capture cancelled' if stop.is_set() else str(e),progress=0)
+class Handler(BaseHTTPRequestHandler):
+    def send(self,data,typ='application/json',code=200,extra=None):
+        self.send_response(code); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cross-Origin-Resource-Policy','same-origin');
+        if extra: self.send_header(*extra)
+        self.end_headers(); self.wfile.write(data)
+    def j(self,obj,code=200): self.send(json.dumps(obj).encode(),code=code)
+    def do_GET(self):
+        if self.headers.get('Host') not in ('127.0.0.1:2121','localhost:2121'): return self.j({'error':'Local host required'},403)
+        path=urlsplit(self.path).path
+        if path=='/': self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
+        elif path in ('/editor.html','/editor.js'): self.send((ROOT/path[1:]).read_bytes(),'text/html; charset=utf-8' if path.endswith('.html') else 'text/javascript; charset=utf-8')
+        elif path=='/live':
+            if LIVE.is_file(): self.send(LIVE.read_bytes(),'image/png')
+            else: self.j({'error':'No preview'},404)
+        elif path=='/health': self.j({'app':'LongShot','version':'1.2.0'})
+        elif path=='/status': self.j(job.copy())
+        elif path=='/history': self.j([{'file':p.name,'bytes':p.stat().st_size} for p in sorted(OUT.glob('*.png'),reverse=True)])
+        elif re.fullmatch(r'/image/[\w-]+\.png',path):
+            p=OUT/Path(path).name
+            if p.is_file(): self.send(p.read_bytes(),'image/png')
+            else: self.j({'error':'Not found'},404)
+        else: self.j({'error':'Not found'},404)
+    def do_POST(self):
+        if self.headers.get('Host') not in ('127.0.0.1:2121','localhost:2121'): return self.j({'error':'Local host required'},403)
+        if self.headers.get('Origin') not in ('http://127.0.0.1:2121','http://localhost:2121'): return self.j({'error':'Local origin required'},403)
+        if self.path=='/cancel': stop.set(); return self.j({'ok':True})
+        if self.path!='/capture': return self.j({'error':'Not found'},404)
+        try:
+            n=int(self.headers.get('Content-Length',0)); assert 0<n<10000
+            data=json.loads(self.rfile.read(n)); assert data['mode'] in ('web','screen','region','scroll')
+            with lock:
+                if job['state']=='running': return self.j({'error':'Capture already running'},409)
+                stop.clear(); job.clear(); job.update(state='running',progress=0,message='Preparing'); threading.Thread(target=run,args=(data,),daemon=True).start()
+            self.j({'ok':True})
+        except Exception: self.j({'error':'Invalid request'},400)
+if __name__=='__main__':
+    server=ThreadingHTTPServer(('127.0.0.1',2121),Handler)
+    print('LongShot: http://127.0.0.1:2121',flush=True)
+    if not getattr(__import__('sys'),'frozen',False) and '--no-open' not in __import__('sys').argv: threading.Timer(.7,lambda:webbrowser.open('http://127.0.0.1:2121')).start()
+    if os.name == "nt":
+        import ctypes
+        try: ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception: ctypes.windll.user32.SetProcessDPIAware()
+        import native
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        try: native.launch(__import__("__main__"))
+        finally: server.shutdown(); server.server_close()
+    else: server.serve_forever()

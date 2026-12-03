@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+Screenshots/
+*.log
+floating-settings.json
+live-preview.png
+build/
+dist/
+release/
+*.spec

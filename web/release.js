@@ -1,0 +1,1 @@
+fetch('release.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(j=>{const u=new URL(j.installer);if(u.protocol!=='https:'||u.hostname!=='github.com')throw Error();const a=document.getElementById('download');a.href=u.href;a.textContent='Download Windows installer';document.getElementById('release').textContent='Download and run the Windows installer.'}).catch(()=>{});
