@@ -37,10 +37,16 @@ jobs:
             try {
               $h = Invoke-RestMethod -Uri 'http://127.0.0.1:2121/health' -TimeoutSec 3
               if ($h.app -eq 'LongShot' -and $h.version -eq '1.2.0') { $ok = $true; break }
-            } catch {}
+            } catch { $lastErr = $_ | Out-String }
             if ($app.HasExited) { throw "LongShot.exe exited early with code $($app.ExitCode)" }
           }
-          if (-not $ok) { throw 'Installed LongShot did not answer /health on port 2121' }
+          if (-not $ok) {
+            Write-Host "Last health-check error: $lastErr"
+            Write-Host 'Listening sockets on 2121:'; netstat -ano | Select-String ':2121'
+            Write-Host 'curl.exe -v:'; curl.exe -sv --max-time 5 http://127.0.0.1:2121/health 2>&1 | Out-Host
+            Get-ChildItem -Recurse (Join-Path $env:LOCALAPPDATA 'LongShot') -ErrorAction SilentlyContinue | Out-Host
+            throw 'Installed LongShot did not answer /health on port 2121'
+          }
           Write-Host "Health: $($h | ConvertTo-Json -Compress)"
           $page = Invoke-WebRequest -Uri 'http://127.0.0.1:2121/' -UseBasicParsing
           if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'LongShot') { throw 'Dashboard page did not load' }
