@@ -1,0 +1,64 @@
+"""Scrolling capture regression tests with a simulated screen: exact stitching, overlap recovery, partial results, cancellation."""
+import sys, threading, types
+import numpy as np
+from PIL import Image
+import capture
+
+def page(height=1800,width=160,seed=3):
+    rng=np.random.default_rng(seed)
+    return Image.fromarray(rng.integers(0,255,(height,width,3),dtype=np.uint8))
+
+class Screen:
+    """Viewport over a tall page; one wheel notch (120) moves `px_per_notch` pixels; jumps beyond `max_jump` land wrong (simulating apps that skip)."""
+    def __init__(self,img,view=300,px_per_notch=90,max_jump=None,moving=False):
+        self.img,self.view,self.ppn,self.max_jump,self.moving=img,view,px_per_notch,max_jump,moving; self.y=0; self.t=0; self.last=None
+    def scroll_by(self,amount):
+        dy=int(-amount/120*self.ppn)
+        if amount>0 and self.last and self.last[0]==-amount:  # scrolling back by the same wheel amount returns exactly
+            self.y=self.last[1]; self.last=None; return
+        before=self.y
+        if self.max_jump and abs(dy)>self.max_jump: dy=dy*3  # overshoot: lands too far, so no reliable overlap
+        self.y=max(0,min(self.img.height-self.view,self.y+dy)); self.last=(amount,before)
+    def grab(self,bbox=None,all_screens=False):
+        self.t+=1
+        im=self.img.crop((0,self.y,self.img.width,self.y+self.view))
+        if self.moving and self.t>3: im=Image.effect_noise(im.size,80).convert('RGB')
+        return im
+
+def run(screen,tmp_path,steps=2,limit=60,stop=None):
+    fake=types.SimpleNamespace(scroll=lambda n:screen.scroll_by(n*120),moveTo=lambda *a:None)
+    sys.modules['pyautogui']=fake
+    import PIL.ImageGrab
+    PIL.ImageGrab.grab=screen.grab
+    out=tmp_path/'shot.png'
+    msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,limit,delay=0)
+    return msg,Image.open(out)
+
+def test_scroll_stitches_exact_pixels(tmp_path):
+    src=page(); msg,img=run(Screen(src),tmp_path)
+    assert msg is None and img.size==src.size and np.array_equal(np.asarray(img),np.asarray(src))
+
+def test_overlap_recovery_retries_smaller_scroll(tmp_path):
+    src=page(); screen=Screen(src,px_per_notch=150,max_jump=200)  # 2 notches = 300px jump overshoots; 1 notch works
+    msg,img=run(screen,tmp_path,steps=2)
+    assert msg is None and np.array_equal(np.asarray(img),np.asarray(src))
+
+def test_unmatchable_content_keeps_verified_part(tmp_path):
+    src=page(); msg,img=run(Screen(src,moving=True),tmp_path)
+    assert msg and 'verified portion saved' in msg
+    assert img.width==src.width and 300<=img.height<src.height
+    assert np.array_equal(np.asarray(img),np.asarray(src.crop((0,0,src.width,img.height))))
+
+def test_limit_reached_is_labelled(tmp_path):
+    msg,img=run(Screen(page(4000)),tmp_path,limit=3)
+    assert msg and 'limit' in msg
+
+def test_cancel_keeps_partial(tmp_path):
+    stop=threading.Event(); screen=Screen(page(4000)); grab=screen.grab
+    def grab_then_stop(*a,**k):
+        im=grab(*a,**k)
+        if screen.t>=6: stop.set()
+        return im
+    screen.grab=grab_then_stop
+    msg,img=run(screen,tmp_path,stop=stop)
+    assert msg=='Stopped early' and 300<=img.height<4000

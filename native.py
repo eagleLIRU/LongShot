@@ -3,7 +3,9 @@ import ctypes, os, sys, threading, queue, webbrowser, json, time
 from pathlib import Path
 from ctypes import wintypes
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
+import io, shutil
+from urllib.parse import quote
 from PIL import Image, ImageDraw, ImageGrab
 
 RED='#D71920'; ROOT=Path(__file__).resolve().parent
@@ -154,6 +156,16 @@ def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=No
 
 RED_RGB=(215,25,32)
 
+def copy_image_to_clipboard(path):
+    """Put a PNG on the Windows clipboard as a device-independent bitmap (pastes into any app)."""
+    import io, win32clipboard
+    with Image.open(path) as image:
+        buf=io.BytesIO(); image.convert('RGB').save(buf,'BMP'); data=buf.getvalue()[14:]
+    win32clipboard.OpenClipboard()
+    try:
+        win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardData(win32clipboard.CF_DIB,data)
+    finally: win32clipboard.CloseClipboard()
+
 def launch(app):
     import winreg, pystray
     u=ctypes.windll.user32
@@ -202,14 +214,15 @@ def launch(app):
     def choose(mode):
         nonlocal active,selector
         if active or app.job['state']=='running': return
-        active=True; hide(); root.after(250,lambda: select(mode) if mode!='screen' else start(mode))
+        if preview_window is not None and preview_window.winfo_exists(): preview_window.destroy()
+        active=True; set_expanded(False); hide(); root.after(250,lambda: select(mode) if mode!='screen' else start(mode))
     def select(mode):
         nonlocal selector
         if not active: return
         x,y,w,h=[u.GetSystemMetrics(i) for i in (76,77,78,79)]
         selector=tk.Toplevel(root); selector.overrideredirect(True); selector.attributes('-topmost',True); selector.attributes('-alpha',.30)
         selector.geometry(f'{w}x{h}{x:+d}{y:+d}'); c=tk.Canvas(selector,bg='#111111',cursor='crosshair',highlightthickness=0); c.pack(fill='both',expand=True)
-        c.create_text(w//2,36,text='Drag to select  ·  Esc to cancel',fill='white',font=('Segoe UI Semibold',16))
+        c.create_text(w//2,36,text='Draw around scrolling content · release to start' if mode=='scroll' else 'Draw an area · release to capture',fill='white',font=('Segoe UI Semibold',16))
         origin=[]; rect=[]
         def down(e):
             origin[:]=[e.x_root,e.y_root]; rect[:]=[c.create_rectangle(e.x,e.y,e.x,e.y,outline=RED,width=3)]
@@ -353,6 +366,44 @@ def launch(app):
     if getattr(sys,'frozen',False): threading.Thread(target=checker,daemon=True).start()
     failed=[str(i) for i in (1,2,3) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]
     if failed: root.after(500,lambda:messagebox.showwarning('LongShot','Could not register Ctrl + '+', Ctrl + '.join(failed)+'. Use the floating menu instead.'))
+    preview_window=None
+    def capture_preview(result):
+        nonlocal preview_window
+        path=app.OUT/result['file']
+        if preview_window is not None and preview_window.winfo_exists(): preview_window.destroy()
+        win=tk.Toplevel(root); preview_window=win
+        win.title('LongShot — Screenshot'); win.attributes('-topmost',True)
+        win.configure(bg='#FCF8F8')
+        body=tk.Frame(win,bg='#FCF8F8',padx=20,pady=16); body.pack(fill='both',expand=True)
+        tk.Label(body,text='Partial capture' if result.get('partial') else 'Screenshot captured',font=('Segoe UI',17,'bold'),bg='#FCF8F8',fg='#1D1B1E').pack(anchor='w')
+        info=tk.StringVar(value=result['message']+' · '+str(result['width'])+' × '+str(result['height'])+' px')
+        tk.Label(body,textvariable=info,bg='#FCF8F8',fg='#6B6970',wraplength=440,justify='left').pack(anchor='w',pady=(4,12))
+        with Image.open(path) as original:
+            thumb=original.copy(); thumb.thumbnail((440,min(420,max(120,root.winfo_screenheight()-300))))
+        photo=ImageTk.PhotoImage(thumb,master=win)
+        label=tk.Label(body,image=photo,bg='#F3ECED'); label.image=photo; label.pack(fill='both',expand=True,pady=(0,12))
+        bar=tk.Frame(body,bg='#FCF8F8'); bar.pack(fill='x')
+        def copy():
+            try: copy_image_to_clipboard(path); info.set('Copied to clipboard')
+            except Exception as e: info.set('Copy failed: '+str(e))
+        def save_as():
+            try:
+                pictures=Path.home()/'Pictures'/'LongShot'; pictures.mkdir(parents=True,exist_ok=True)
+                dest=filedialog.asksaveasfilename(parent=win,initialdir=str(pictures),initialfile=path.name,defaultextension='.png',filetypes=[('PNG image','*.png')])
+                if dest:
+                    if Path(dest).resolve()!=path.resolve(): shutil.copyfile(path,dest)
+                    info.set('Saved: '+dest)
+            except Exception as e: info.set('Save failed: '+str(e))
+        def edit():
+            win.destroy(); webbrowser.open('http://127.0.0.1:2121/editor.html?file='+quote(path.name))
+        def discard():
+            if messagebox.askyesno('LongShot','Delete this screenshot?',parent=win):
+                try: path.unlink(); win.destroy()
+                except OSError as e: info.set(str(e))
+        for title,fn in [('Copy',copy),('Save as',save_as),('Edit',edit),('Delete',discard)]:
+            tk.Button(bar,text=title,command=fn,font=('Segoe UI Semibold',10),bg=RED if title=='Copy' else '#F3ECED',fg='white' if title=='Copy' else '#1D1B1E',activebackground='#B8121A' if title=='Copy' else '#FDF0F0',activeforeground='white' if title=='Copy' else '#1D1B1E',relief='flat',bd=0,padx=10,pady=8,cursor='hand2').pack(side='left',padx=(0,5),expand=True,fill='x')
+        tk.Button(body,text='Open screenshot folder',command=lambda:os.startfile(str(app.OUT)),relief='flat',bd=0,bg='#FCF8F8',fg='#A3141A',activebackground='#FCF8F8',cursor='hand2').pack(anchor='w',pady=(10,0))
+        win.bind('<Escape>',lambda e:win.destroy()); win.lift()
     def poll():
         nonlocal active,own_job
         msg=wintypes.MSG()
@@ -370,7 +421,7 @@ def launch(app):
         if own_job and app.job['state']!='running':
             own_job=False; active=False; show()
             if app.job['state']=='done':
-                if messagebox.askyesno('LongShot','Screenshot saved. Open it now?',parent=root): os.startfile(str(app.OUT/app.job['file']))
+                capture_preview(app.job.copy())
             elif app.job['state']=='error': messagebox.showerror('LongShot',app.job['message'],parent=root)
         root.after(60,poll)
     root.after(60,poll); root.mainloop()

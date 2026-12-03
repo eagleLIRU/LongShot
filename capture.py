@@ -86,16 +86,52 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
     if not box: raise ValueError('Enter a capture region for scrolling mode.')
     pg.moveTo((box[0]+box[2])//2,(box[1]+box[3])//2)
     frames=[first]; unchanged=0
+    wheel=max(1,steps)*120
+    def scroll(amount):
+        if os.name=='nt':
+            import ctypes
+            ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
+        else: pg.scroll(round(amount/120))
+    def stable_grab():
+        previous=grab()
+        for _ in range(12):
+            if stop.wait(.15): return previous
+            current=grab()
+            if np.array_equal(np.asarray(previous),np.asarray(current)): return current
+            previous=current
+        return previous
+    partial=None
     for i in range(limit):
-        if stop.is_set(): raise RuntimeError('Cancelled')
-        pg.scroll(-steps); time.sleep(.65); frame=grab()
-        delta=join_frames(frames[-1],frame)
+        if stop.is_set():
+            partial='Stopped early'; break
+        amount=wheel; delta=None
+        while amount >= (15 if os.name=='nt' else 120):
+            scroll(-amount)
+            if stop.wait(.35): break
+            frame=stable_grab()
+            if stop.is_set(): break
+            try:
+                delta=join_frames(frames[-1],frame)
+                break
+            except ValueError:
+                # Never append unverified pixels. Restore before retrying.
+                scroll(amount)
+                if stop.wait(.35): break
+                restored=stable_grab()
+                if not np.array_equal(np.asarray(restored),np.asarray(frames[-1])): break
+                amount//=2
+        if stop.is_set():
+            partial='Stopped early'; break
+        if delta is None:
+            partial='Could not match further scrolling; verified portion saved'; break
         if not delta:
             unchanged+=1
-            if unchanged>=2: break
+            if unchanged>=3: break
         else: frames.append(frame); unchanged=0
         if delta and preview:
             image=stitch(frames); image.thumbnail((720,16000)); preview(image)
         progress(f'Captured {len(frames)} viewports',min(90,10+int(80*(i+1)/limit)))
-    if stop.is_set(): raise RuntimeError("Cancelled")
+    else:
+        partial='Capture limit reached; verified portion saved'
     stitch(frames).save(path)
+    return partial

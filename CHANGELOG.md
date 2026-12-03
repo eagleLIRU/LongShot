@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.6
+
+Simpler capture flow: pick a mode, LongShot captures automatically, then a preview window offers Copy, Save as, Edit and Delete. Scrolling capture retries with smaller scroll steps when frames don't line up, and keeps the verified part (clearly labelled) instead of failing. Copy puts the image straight on the Windows clipboard.
+
 ## 1.2.5
 
 Automatic updates: LongShot checks GitHub for new releases while it runs. A green dot on the floating button, an "Update to …" item in its menu and a Windows notification show when one is ready. One click downloads it in the background, installs it quietly and reopens LongShot within seconds.
