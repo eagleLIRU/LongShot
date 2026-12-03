@@ -69,6 +69,10 @@ class Handler(BaseHTTPRequestHandler):
             self.j({'ok':True})
         except Exception: self.j({'error':'Invalid request'},400)
 if __name__=='__main__':
+    # Windowed (installed) builds have no console: stdout/stderr are None, and http.server's request logging would crash every request.
+    import sys as _sys
+    if _sys.stdout is None: _sys.stdout=open(os.devnull,'w')
+    if _sys.stderr is None: _sys.stderr=open(os.devnull,'w')
     server=ThreadingHTTPServer(('127.0.0.1',2121),Handler)
     print('LongShot: http://127.0.0.1:2121',flush=True)
     if not getattr(__import__('sys'),'frozen',False) and '--no-open' not in __import__('sys').argv: threading.Timer(.7,lambda:webbrowser.open('http://127.0.0.1:2121')).start()
