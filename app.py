@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from PIL import Image
 from capture import browser_capture,desktop_capture
 ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
-VERSION='1.2.8'
+VERSION='1.2.9'
 lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
 def run(data):
     LIVE.unlink(missing_ok=True)
@@ -74,6 +74,15 @@ if __name__=='__main__':
     import sys as _sys
     if _sys.stdout is None: _sys.stdout=open(os.devnull,'w')
     if _sys.stderr is None: _sys.stderr=open(os.devnull,'w')
+    if os.name=='nt':
+        # One LongShot at a time: a second copy would fail to get Ctrl+1/2/3. Wait briefly (an update relaunch can overlap the old copy closing), then exit.
+        import ctypes, time as _t
+        _k=ctypes.windll.kernel32; _k.CreateMutexW.restype=ctypes.c_void_p
+        _m=_k.CreateMutexW(None,False,'Local\\LongShotSingleInstance')
+        for _ in range(40):
+            if _k.WaitForSingleObject(ctypes.c_void_p(_m),0) in (0,0x80): break
+            _t.sleep(.25)
+        else: _sys.exit(0)
     server=ThreadingHTTPServer(('127.0.0.1',2121),Handler)
     print('LongShot: http://127.0.0.1:2121',flush=True)
     if not getattr(__import__('sys'),'frozen',False) and '--no-open' not in __import__('sys').argv: threading.Timer(.7,lambda:webbrowser.open('http://127.0.0.1:2121')).start()

@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.9
+
+Fixed "Could not register Ctrl + 1, Ctrl + 2, Ctrl + 3": only one LongShot runs at a time now, so a second copy can no longer start without its shortcuts. Shortcut registration also retries briefly after a restart.
+
 ## 1.2.8
 
 Updates show up almost immediately: LongShot now checks for a new release every minute (a tiny request) instead of every 3 hours.

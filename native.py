@@ -388,6 +388,9 @@ def launch(app):
     threading.Thread(target=tray.run,daemon=True).start()
     if getattr(sys,'frozen',False): threading.Thread(target=checker,daemon=True).start()
     failed=[str(i) for i in (1,2,3) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]
+    for _ in range(12):
+        if not failed: break
+        time.sleep(.25); failed=[i for i in failed if not u.RegisterHotKey(None,int(i),0x4002,ord(i))]
     if failed: root.after(500,lambda:messagebox.showwarning('LongShot','Could not register Ctrl + '+', Ctrl + '.join(failed)+'. Use the floating menu instead.'))
     preview_window=None
     def capture_preview(result):
