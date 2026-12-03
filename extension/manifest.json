@@ -1,1 +1,17 @@
-{"manifest_version":3,"name":"LongShot Capture","version":"1.2.0","description":"Capture the active Chrome tab at original resolution.","permissions":["activeTab","debugger","downloads","scripting"],"action":{"default_popup":"popup.html"}}
+{
+  "manifest_version": 3,
+  "name": "LongShot Capture",
+  "version": "1.2.3",
+  "description": "Capture the active Chrome tab at original resolution and send it to the LongShot desktop app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvzNc1lAxAXmRnfmjh0kM7lzj0h8o4MzXzwEqie9Y0n3xmjCHdcn5wVldLzx7/ypBB42Fh9VNAf1+RxnwtjxcSkJO2n+bqpmVjApAyV33js86MSG8Vd1lhSeuy+GvD91nXAwr1NiZRkdqzFKU7s52lYVyGU7ZD/a7Np0Y5nbocnqG4nMXeJQdoKxtGSMIZnmi/Uyh/YDyjHvJkXAMVtfevq3U/QLLlTgmLYbCbGoEBTF5XaGuf8/o9ZeJLgyoNWKOh0U/aEHNVoajnWijtJYANXNtXZGV8fwJ1cwKBpLhgqikQOS28oEDYkAExPbRwewKqlN1HZ50A5Vr1cxUIhfD+QIDAQAB",
+  "permissions": [
+    "activeTab",
+    "debugger",
+    "downloads",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

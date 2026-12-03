@@ -103,7 +103,7 @@ footer{border-top:1px solid var(--line);color:#77757c;font-size:14px;padding:24p
     </section>
   </main>
 </div>
-<footer><div class="wrap">LongShot · No account required</div></footer>
+<footer><div class="wrap">LongShot · No account required · <a href="https://github.com/eagleLIRU/LongShot/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a> · <a href="https://github.com/eagleLIRU/LongShot">Source on GitHub</a></div></footer>
 <script src="release.js"></script>
 <script>(()=>{const n=document.querySelector('.pager');if(!n)return;const H=window.history,nav=window.navigation,b=n.querySelector('[data-nav=back]'),f=n.querySelector('[data-nav=next]'),prev=n.dataset.prev,next=n.dataset.next;const sameRef=()=>{try{return document.referrer&&new URL(document.referrer).origin===location.origin}catch(e){return false}};const canBack=()=>nav&&'canGoBack'in nav?nav.canGoBack:H.length>1&&sameRef(),canFwd=()=>!!(nav&&nav.canGoForward);const sync=()=>{b.disabled=!canBack()&&!prev;f.disabled=!canFwd()&&!next};b.onclick=()=>canBack()?H.back():prev&&(location.href=prev);f.onclick=()=>canFwd()?H.forward():next&&(location.href=next);sync();nav&&nav.addEventListener&&nav.addEventListener('currententrychange',sync);addEventListener('pageshow',sync)})();</script></body>
 </html>

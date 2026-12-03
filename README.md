@@ -13,6 +13,8 @@ Long screenshots, original pixels and a clean workspace for Windows. Your images
   <a href="https://github.com/eagleLIRU/LongShot/releases">All releases</a>
   ·
   <a href="CHANGELOG.md">Changelog</a>
+  ·
+  <a href="CODE_SIGNING_POLICY.md">Code signing policy</a>
 </p>
 
 ---
@@ -26,13 +28,13 @@ Long screenshots, original pixels and a clean workspace for Windows. Your images
 - **Studio editor.** Crop, pixelate (manual redaction), highlight, add arrows and text, then export PNG, JPG, WebP or PDF (through print).
 - **Local only.** No account, no cloud upload. The optional dashboard listens only on your own computer (`127.0.0.1:2121`).
 - **System tray and sign-in launch.** Hide LongShot to the tray, and choose whether it starts when you sign in to Windows.
-- **Chrome companion (optional).** An unpacked Chrome extension that captures the active tab, including signed-in pages.
+- **Chrome companion (optional).** A Chrome or Edge extension that captures the active tab, including signed-in pages, and sends it straight into LongShot's history through native messaging.
 
 ## Install
 
 1. Download **[LongShot-Setup.exe](https://github.com/eagleLIRU/LongShot/releases/latest/download/LongShot-Setup.exe)**. No GitHub account is needed.
 2. Run it. LongShot installs for your user only, so administrator rights aren't needed.
-3. The installer isn't code-signed yet, so Windows SmartScreen may warn you. Select **More info**, then **Run anyway**.
+3. Until code signing is approved (see the [Code signing policy](CODE_SIGNING_POLICY.md)), Windows SmartScreen may warn you. Select **More info**, then **Run anyway**.
 4. LongShot starts with the red floating button. Click it to open the menu.
 
 **Requirements:** Windows 10 or 11 (64-bit). To capture webpages by URL, Google Chrome or Microsoft Edge must be installed.
@@ -51,6 +53,13 @@ Long screenshots, original pixels and a clean workspace for Windows. Your images
 If another app already uses one of these shortcuts, LongShot tells you and you can use the floating menu instead.
 
 **Tips for scrolling capture:** leave sticky headers and footers out of the region, and pick an area whose content scrolls smoothly. LongShot stops when the page stops changing, and it refuses to guess pixels it can't match.
+
+## Chrome companion
+
+1. Install LongShot (the installer registers the companion connection for Chrome and Edge).
+2. Open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, select **Load unpacked** and pick the `extension` folder from this repository.
+3. Click the LongShot icon in the toolbar. It shows **Connected to LongShot** when the desktop app is installed.
+4. Select **Capture full page**. The capture lands in LongShot's history, and **Open in Studio** opens it for editing. Without the desktop app, the capture downloads as a PNG instead.
 
 ## Web studio
 
@@ -84,7 +93,7 @@ Every push to `main` that changes the app runs the **Windows build** workflow on
 3. installs it silently, launches it, checks that it responds, and uninstalls it,
 4. publishes `LongShot-Setup.exe` as a GitHub Release if that version hasn't been released yet.
 
-To release a new version, change `AppVersion` in `installer/LongShot.iss` and the version in `app.py`, update `test_logic.py`, and push to `main`. The website's download button always points to the latest release.
+To release a new version, change `AppVersion` in `installer/LongShot.iss`, `VERSION` in `native_host.py`, the version in `app.py`, `extension/manifest.json` and `test_logic.py`, then push to `main`. When SignPath signing is set up, the workflow waits for the signing request to be approved and publishes the signed installer. The website's download button always points to the latest release.
 
 ## Project layout
 
@@ -96,6 +105,7 @@ To release a new version, change `AppVersion` in `installer/LongShot.iss` and th
 | `index.html`, `editor.html`, `editor.js` | Local dashboard and Studio |
 | `web/` | Public website (download page and online Studio) |
 | `extension/` | Optional Chrome companion extension |
+| `native_host.py` | Native messaging bridge between the extension and the desktop app |
 | `installer/LongShot.iss` | Inno Setup installer script |
 | `.github/workflows/windows.yml` | Build, test and release workflow |
 
@@ -111,10 +121,10 @@ Contributions are welcome.
 
 ## Known limitations
 
-- The installer isn't code-signed yet.
+- The installer isn't code-signed until the SignPath Foundation application is approved.
 - Multi-monitor setups and display scaling need more real-world testing.
 - Automatic sticky-header removal, a selection magnifier and automatic updates aren't available yet.
-- The Chrome companion isn't on the Chrome Web Store and doesn't yet connect to the desktop app.
+- The Chrome companion isn't on the Chrome Web Store yet; load it unpacked.
 
 ## License
 

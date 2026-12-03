@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.2.3
+
+Chrome and Edge companion now connects to the desktop app through native messaging: captures go straight into LongShot history and open in Studio. Code signing through SignPath Foundation is prepared and switches on once approved.
+
 ## 1.2.2
 
 Every screen now follows the new LongShot design: website, local dashboard, Studio, floating controller and Chrome companion. Back and next arrows on every page. Releases are published in the public LongShot repository.

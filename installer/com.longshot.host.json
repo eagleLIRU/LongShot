@@ -1,0 +1,9 @@
+{
+  "name": "com.longshot.host",
+  "description": "LongShot desktop bridge for the LongShot Chrome extension",
+  "path": "LongShotHost.exe",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://hkhibmjfeflodakafolamaiobamjbpbk/"
+  ]
+}
