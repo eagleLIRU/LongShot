@@ -1,26 +1,117 @@
-# LongShot 1.0.1 — startup update
+<p align="center">
+  <img src="docs/longshot-mark.svg" width="72" alt="LongShot logo">
+</p>
 
-Close the previous LongShot console. Extract this ZIP into the parent of your existing LongShot folder and approve replacement of the matching files. If you renamed that folder, copy the files inside the ZIP's LongShot folder directly into your renamed folder. Existing Screenshots are not replaced. Double-click Start.bat. The launcher checks Python, reuses compatible installed packages, installs missing dependencies into the persistent Eagle Tools runtime, checks existing Chrome/Edge or Playwright Chromium, and installs Chromium only if no compatible browser launches. The local server opens automatically at http://127.0.0.1:2121. Keep the console open. Python 3.10+ is required; npm is not used. First setup may need internet. If startup fails, startup.log records the error. If an older server occupies port 2121, close it before restarting.
+<h1 align="center">LongShot</h1>
 
-# LongShot — Windows local prototype
-Extract the ZIP. Double-click Start.bat. Python 3.10+ is required. The launcher uses existing Python packages when available, otherwise installs missing dependencies in a persistent Eagle Tools runtime in LocalAppData. Internet may be needed for first setup. Close the console to stop the server. Port 2121 must be free. Chrome or Edge is used when detected; otherwise install a Playwright Chromium browser with the chosen Python runtime's `-m playwright install chromium` command.
+<p align="center"><strong>Capture the entire story.</strong><br>
+Long screenshots, original pixels and a clean workspace for Windows. Your images stay on your device.</p>
 
-Full webpage: enter a URL and viewport width. It opens a separate browser session, not your signed-in browser. The page is pre-scrolled to load lazy content; infinite pages are bounded. Browser rendering and screenshot dimension limits apply. Desktop modes: switch to the target app during the countdown. Region coordinates are left/top/right/bottom in screen pixels; exclude sticky headers/footers and use a small scroll step. Scrolling stops after two unchanged frames, the specified maximum steps, or an unreliable overlap. The tool fails rather than silently inventing missing pixels. On Windows display scaling/multiple monitors can affect coordinates; test on the primary monitor first. Preview can fit or show actual pixels. PNG output is lossless at the captured resolution, not artificially upscaled. Files are stored in Screenshots. No cloud upload. Local browser access only. No phone app, editor, PDF/JPG export, native region picker, automatic window selection or automatic sticky-header removal in this version. Cancellation during an individual browser screenshot is not immediate.
+<p align="center">
+  <a href="https://github.com/eagleLIRU/LongShot/releases/latest/download/LongShot-Setup.exe"><strong>Download for Windows</strong></a>
+  ·
+  <a href="https://github.com/eagleLIRU/LongShot/releases">All releases</a>
+  ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-Testing: browser capture and stitching tested in Linux; actual Windows desktop scroll capture and launcher require testing on Windows. No Windows executable is included.
+---
 
-## v1.0.2 update
-Close the running LongShot console before extracting this archive into the parent directory of LongShot. Replace existing files; Screenshots is not included. Restart Start.bat. Bare website domains now receive https:// automatically; mode selection and feedback persist. Full-page preview appears after capture finishes; progress is shown during capture. Windows desktop capture and real URL browser navigation require local verification. Automated checks: python -m pytest -q test_capture.py test_logic.py. The full browser integration test (test_ui.py) requires a browser permitted to navigate to localhost.
+## Features
 
-## v1.1.0 — floating Windows controller
-Close the old application, extract the update into the parent of LongShot and replace files. Run Start.bat once. A red floating icon appears on Windows; drag to move, click to expand. Ctrl+1 selects a scrolling region, Ctrl+2 selects a still region, Ctrl+3 captures the screen, Esc cancels. Select Launch at sign-in in the menu to explicitly permit automatic startup; select again to disable it. Hide to system tray and restore from the tray menu. Captures remain PNG files in Screenshots. The dashboard remains on port 2121. Scrolling requires a stable overlapping region; exclude fixed headers and moving content. Windows UI, global shortcuts and registry startup require actual Windows verification; Linux tests cover only backend and stitching.
+- **Scrolling capture.** Capture a full webpage or a scrolling desktop region and stitch it into one image.
+- **Every pixel.** Output is lossless PNG at the captured resolution, never artificially upscaled.
+- **Floating controller.** A small red capture button stays on top of your windows. Drag it anywhere and click it to open the menu.
+- **Global shortcuts.** Start a capture from any app without opening LongShot first.
+- **Studio editor.** Crop, pixelate (manual redaction), highlight, add arrows and text, then export PNG, JPG, WebP or PDF (through print).
+- **Local only.** No account, no cloud upload. The optional dashboard listens only on your own computer (`127.0.0.1:2121`).
+- **System tray and sign-in launch.** Hide LongShot to the tray, and choose whether it starts when you sign in to Windows.
+- **Chrome companion (optional).** An unpacked Chrome extension that captures the active tab, including signed-in pages.
 
-## 1.2.0 Web distribution preview
+## Install
 
-Keep the repository root on GitHub. Import that repository into Vercel using the included vercel.json (static output: web). No database is required. The website is a download page and a client-side image editor, not a remote desktop capture service. To activate the download link, after publishing a GitHub Release add web/release.json with an `installer` property containing the actual HTTPS GitHub release asset URL. Do not publish a guessed link.
+1. Download **[LongShot-Setup.exe](https://github.com/eagleLIRU/LongShot/releases/latest/download/LongShot-Setup.exe)**. No GitHub account is needed.
+2. Run it. LongShot installs for your user only, so administrator rights aren't needed.
+3. The installer isn't code-signed yet, so Windows SmartScreen may warn you. Select **More info**, then **Run anyway**.
+4. LongShot starts with the red floating button. Click it to open the menu.
 
-Windows build: run the Windows build workflow from GitHub Actions, download the installer artifact; pushing a v-prefixed tag also publishes a GitHub Release. The installer bundles the Python runtime and dependencies. On installed versions, captures/settings live under LOCALAPPDATA/LongShot, not the installation directory. Installed mode starts the floating utility without opening the dashboard. The optional dashboard stays loopback-only on port 2121. Installed Chrome or Edge is required for URL capture if Playwright's browser is unavailable. The installer is not code-signed; review the release before distributing. The workflow is not run in this environment.
+**Requirements:** Windows 10 or 11 (64-bit). To capture webpages by URL, Google Chrome or Microsoft Edge must be installed.
 
-Chrome companion: load the extension directory as an unpacked extension in chrome://extensions (developer mode). Click the extension and Capture full page to capture an active tab (including authenticated pages). Chrome debugger permission is required. Restricted browser pages and very large pages may fail. This companion is not a published Chrome Web Store extension. It does not yet integrate with the desktop hotkey or history.
+**Where your files go:** captures and settings are saved in `%LOCALAPPDATA%\LongShot`. Uninstall from **Settings → Apps** at any time.
 
-Studio: open from a completed desktop capture or use the online Studio with an image file. Crop, pixelate (manual privacy redaction, not guaranteed irreversible), highlight, arrows, text, one-step undo, actual pixels, PNG/JPG/WebP and PDF through browser print. Large images may exceed browser canvas limits; retain the original file. Live preview is downscaled for display during desktop scrolling only; original captures remain unchanged. No automatic sensitive-information detection, auto clipboard, auto-update delivery, or advanced sticky-header handling implemented. Multi-monitor and DPI handling remain inherited and require real Windows tests. Native selection does not yet have a magnifier. No claims of complete Windows verification.
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>1</kbd> | Scrolling capture: select a region, then LongShot scrolls and stitches it |
+| <kbd>Ctrl</kbd> + <kbd>2</kbd> | Draw capture area: capture a still region |
+| <kbd>Ctrl</kbd> + <kbd>3</kbd> | Full screenshot |
+| <kbd>Esc</kbd> | Cancel the current selection or capture |
+
+If another app already uses one of these shortcuts, LongShot tells you and you can use the floating menu instead.
+
+**Tips for scrolling capture:** leave sticky headers and footers out of the region, and pick an area whose content scrolls smoothly. LongShot stops when the page stops changing, and it refuses to guess pixels it can't match.
+
+## Web studio
+
+The website includes the Studio editor, which runs entirely in your browser. Images you open there aren't uploaded anywhere. The site is a static folder (`web/`) and is configured for Vercel through `vercel.json`.
+
+## Build from source
+
+LongShot is a Python 3.10+ application.
+
+```powershell
+git clone https://github.com/eagleLIRU/LongShot.git
+cd LongShot
+.\Start.bat
+```
+
+`Start.bat` checks Python, installs the dependencies from `requirements.txt` into a separate runtime, and opens the dashboard at http://127.0.0.1:2121.
+
+Run the tests:
+
+```powershell
+python -m pip install -r requirements.txt pytest
+python -m pytest test_capture.py test_logic.py -q
+```
+
+### How releases are made
+
+Every push to `main` that changes the app runs the **Windows build** workflow on GitHub Actions. It:
+
+1. installs the dependencies and runs the tests,
+2. builds the app with PyInstaller and the installer with Inno Setup,
+3. installs it silently, launches it, checks that it responds, and uninstalls it,
+4. publishes `LongShot-Setup.exe` as a GitHub Release if that version hasn't been released yet.
+
+To release a new version, change `AppVersion` in `installer/LongShot.iss` and the version in `app.py`, update `test_logic.py`, and push to `main`. The website's download button always points to the latest release.
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `app.py` | Local server, capture jobs and dashboard API |
+| `capture.py` | Browser and desktop capture and frame stitching |
+| `native.py` | Windows floating controller, hotkeys and tray |
+| `index.html`, `editor.html`, `editor.js` | Local dashboard and Studio |
+| `web/` | Public website (download page and online Studio) |
+| `extension/` | Optional Chrome companion extension |
+| `installer/LongShot.iss` | Inno Setup installer script |
+| `.github/workflows/windows.yml` | Build, test and release workflow |
+
+## Contributing
+
+Contributions are welcome.
+
+1. **Report bugs and ideas** in [Issues](https://github.com/eagleLIRU/LongShot/issues). For bugs, include your Windows version, display scaling, monitor setup and the steps to reproduce.
+2. **Send changes** as pull requests against `main`. Keep each pull request focused on one change.
+3. **Run the tests** before opening a pull request. The Windows build workflow must pass.
+4. **Keep LongShot local-first.** Don't add cloud uploads, accounts, analytics or telemetry.
+5. **Respect the brand.** Keep LongShot red (`#D71920`) and the existing visual style.
+
+## Known limitations
+
+- The installer isn't code-signed yet.
+- Multi-monitor setups and display scaling need more real-world testing.
+- Automatic sticky-header removal, a selection magnifier and automatic updates aren't available yet.
+- The Chrome companion isn't on the Chrome Web Store and doesn't yet connect to the desktop app.

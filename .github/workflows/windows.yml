@@ -4,7 +4,7 @@ on:
   push:
     tags: ['v*']
     branches: [main]
-    paths-ignore: ['web/**', 'extension/**', '**.md', 'vercel.json']
+    paths-ignore: ['web/**', 'extension/**', 'docs/**', '**.md', 'vercel.json']
 permissions:
   contents: write
 jobs:
@@ -62,14 +62,13 @@ jobs:
         with:
           name: LongShot-Windows
           path: release/LongShot-Setup.exe
-      - name: Publish installer to the public LongShot-Releases repo (tag push, or first build of a new version on main)
+      - name: Publish GitHub Release (tag push, or first build of a new version on main)
         if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          RELEASES_REPO: eagleLIRU/LongShot-Releases
+          GH_TOKEN: ${{ github.token }}
+          RELEASES_REPO: ${{ github.repository }}
         run: |
-          if (-not $env:GH_TOKEN) { throw 'RELEASES_TOKEN secret is missing: add a fine-grained token with Contents read/write on LongShot-Releases.' }
           $line = Select-String -Path installer\LongShot.iss -Pattern '^AppVersion=(.+)$' | Select-Object -First 1
           $version = $line.Matches[0].Groups[1].Value.Trim()
           $tag = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { "v$version" }
@@ -77,5 +76,5 @@ jobs:
           if ($LASTEXITCODE -eq 0) { Write-Host "Release $tag already exists in $env:RELEASES_REPO; not republishing."; exit 0 }
           $global:LASTEXITCODE = 0
           $notes = "LongShot $version for Windows. Download LongShot-Setup.exe below and run it. The installer is not code-signed, so Windows SmartScreen may ask you to confirm (More info, then Run anyway)."
-          gh release create $tag release/LongShot-Setup.exe --repo $env:RELEASES_REPO --title "LongShot $version" --notes $notes --latest
+          gh release create $tag release/LongShot-Setup.exe --repo $env:RELEASES_REPO --target '${{ github.sha }}' --title "LongShot $version" --notes $notes --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
