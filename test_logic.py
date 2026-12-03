@@ -24,7 +24,7 @@ def test_http_flow():
             raise AssertionError(j)
         try:
             with patch.object(app,'browser_capture',capture):
-                assert json.loads(get('/health'))['version']=='1.2.0'
+                assert json.loads(get('/health'))['version']=='1.2.1'
                 assert post('/capture',{'mode':'web','url':'morethanorphans.org','width':800})['ok'];j=wait('done');assert seen[-1]=='https://morethanorphans.org';assert j['height']==2400;assert get('/image/'+j['file']).startswith(b'\x89PNG');assert len(json.loads(get('/history')))==1
                 post('/capture',{'mode':'web','url':'cancel.test'});wait('running');post('/cancel',{});wait('cancelled')
         finally:s.shutdown();s.server_close()
