@@ -12,7 +12,7 @@ RED='#D71920'; ROOT=Path(__file__).resolve().parent
 KEY='#010203'; KEY_RGB=(1,2,3)
 PANEL_BG=(248,240,241); INK=(36,32,34); ICON=(178,22,30); CHIP=(236,229,230); DIVIDER=(226,215,217); HOVER=(240,226,228); TOGGLE_OFF=(214,207,209)
 PANEL_W=360; NOTCH=10; BUBBLE=48; PANEL_SCALE=0.8
-ROWS=[('scroll','Scrolling capture','Ctrl + 1'),('region','Draw capture area','Ctrl + 2'),('screen','Full screenshot','Ctrl + 3'),None,('dashboard','Open dashboard',None),None,('launch','Launch at sign-in','toggle'),('tray','Hide to system tray','toggle'),None,('exit','Exit LongShot',None)]
+ROWS=[('scroll','Scrolling capture','Ctrl + 1'),('region','Draw capture area','Ctrl + 2'),('screen','Full screenshot','Ctrl + 3'),('web','Website capture','Ctrl + 4'),None,('dashboard','Open dashboard',None),None,('launch','Launch at sign-in','toggle'),('tray','Hide to system tray','toggle'),None,('exit','Exit LongShot',None)]
 
 def bounds(x1,y1,x2,y2):
     return (min(x1,x2),min(y1,y2),max(x1,x2),max(y1,y2))
@@ -42,6 +42,10 @@ def _icon(name,size,color=ICON,bg=PANEL_BG,width=1.7):
                 t0=(i+0.2)/n; t1=t0+0.6/n
                 d.line(P((a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0),(a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1)),fill=color,width=w)
     elif name in ('screen','brand'): brackets()
+    elif name=='web':
+        d.rounded_rectangle(P((3,4.5),(21,19.5)),radius=2.2*u,outline=color,width=w); d.line(P((3,9),(21,9)),fill=color,width=w)
+        for cx in (6,8.8): d.ellipse(P((cx-.9,6.85-.9),(cx+.9,6.85+.9)),fill=color)
+        d.line(P((7,13.5),(17,13.5)),fill=color,width=w); d.line(P((7,16.5),(13,16.5)),fill=color,width=w)
     elif name=='dashboard':
         d.line(P((3,20),(21,20)),fill=color,width=w)
         for x0,y0 in ((5,14),(9.5,9),(14,5),(18.5,11)): d.rectangle(P((x0,y0),(x0+2.6,20)),outline=color,width=w)
@@ -209,7 +213,7 @@ def launch(app):
         root.destroy()
     scroll_finish=threading.Event(); scroll_pause=threading.Event(); manual_scroll=False; scroll_running=False
     key_down=set()
-    def start(mode,region=None):
+    def start(mode,region=None,url=None):
         nonlocal scroll_running
         nonlocal active,own_job
         if not active: return
@@ -219,17 +223,52 @@ def launch(app):
             app.stop.clear(); app.job.clear(); app.job.update(state='running',progress=0,message='Preparing')
         own_job=True
         scroll_running=mode=='scroll'; scroll_finish.clear(); scroll_pause.clear()
-        threading.Thread(target=app.run,args=({'mode':mode,'region':region,'steps':1,'limit':150,'delay':0,'all_screens':True,'manual':manual_scroll if mode=='scroll' else False,'_finish':scroll_finish,'_pause':scroll_pause},),daemon=True).start()
+        threading.Thread(target=app.run,args=({'mode':mode,'url':url,'interactive':True,'region':region,'steps':1,'limit':150,'delay':0,'all_screens':True,'manual':manual_scroll if mode=='scroll' else False,'_finish':scroll_finish,'_pause':scroll_pause},),daemon=True).start()
     def cancel():
         nonlocal selector,active
         if selector is not None:
             selector.destroy(); selector=None; active=False; show()
         elif app.job['state']=='running': app.stop.set()
         elif active: active=False; show()
+    def ask_url():
+        """LongShot-styled address box. Returns a normalised http(s) URL, or None."""
+        from urllib.parse import urlsplit
+        win=tk.Toplevel(root); ui['asking']=win; win.title('LongShot — Website capture'); win.attributes('-topmost',True); win.configure(bg='#FCF8F8'); win.resizable(False,False)
+        body=tk.Frame(win,bg='#FCF8F8',padx=22,pady=18); body.pack(fill='both',expand=True)
+        tk.Label(body,text='Capture a website',font=('Segoe UI',17,'bold'),bg='#FCF8F8',fg='#1D1B1E').pack(anchor='w')
+        tk.Label(body,text='Type the address. LongShot opens it in a browser window: scroll to the part you want, then choose Full page, Visible area or Select area.',bg='#FCF8F8',fg='#6B6970',wraplength=420,justify='left').pack(anchor='w',pady=(4,12))
+        var=tk.StringVar(value=settings.get('last_url',''))
+        box=tk.Frame(body,bg=RED,padx=2,pady=2); box.pack(fill='x')
+        entry=tk.Entry(box,textvariable=var,font=('Segoe UI',12),relief='flat',bd=6,bg='white',fg='#1D1B1E',insertbackground=RED); entry.pack(fill='x')
+        err=tk.StringVar(); tk.Label(body,textvariable=err,bg='#FCF8F8',fg='#A3141A').pack(anchor='w',pady=(6,4))
+        result=[None]
+        def ok(e=None):
+            raw=var.get().strip(); url=raw if '://' in raw else 'https://'+raw
+            try: parts=urlsplit(url); good=parts.scheme in ('http','https') and bool(parts.hostname)
+            except ValueError: good=False
+            if not raw or not good: err.set('Enter a website address, for example example.com'); return
+            result[0]=url; settings['last_url']=raw; win.destroy()
+        bar=tk.Frame(body,bg='#FCF8F8'); bar.pack(fill='x')
+        for title,fn in [('Open website',ok),('Cancel',win.destroy)]:
+            tk.Button(bar,text=title,command=fn,font=('Segoe UI Semibold',10),bg=RED if title!='Cancel' else '#F3ECED',fg='white' if title!='Cancel' else '#1D1B1E',activebackground='#B8121A' if title!='Cancel' else '#FDF0F0',activeforeground='white' if title!='Cancel' else '#1D1B1E',relief='flat',bd=0,padx=12,pady=8,cursor='hand2').pack(side='left',padx=(0,6),expand=True,fill='x')
+        win.bind('<Return>',ok); win.bind('<Escape>',lambda e:win.destroy())
+        win.update_idletasks(); win.geometry(f'+{(win.winfo_screenwidth()-win.winfo_width())//2}+{(win.winfo_screenheight()-win.winfo_height())//3}')
+        win.lift(); win.focus_force(); entry.focus_set(); entry.select_range(0,'end'); win.grab_set(); win.wait_window()
+        ui.pop('asking',None)
+        return result[0]
     def choose(mode):
         nonlocal active,manual_scroll
+        if ui.get('asking') is not None:
+            ui['asking'].lift(); return
         if active or app.job['state']=='running': return
         if preview_window is not None and preview_window.winfo_exists(): preview_window.destroy()
+        ui['mode']=mode
+        if mode=='web':
+            set_expanded(False); url=ask_url()
+            if not url or active or app.job['state']=='running': return
+            try: save()
+            except Exception: pass
+            active=True; hide(); root.after(150,lambda:start('web',url=url)); return
         if mode=='scroll':
             set_expanded(False)
             choice=messagebox.askyesnocancel('LongShot','Automatic scrolling?\nYes: automatic (F8 pauses/resumes).\nNo: manual (scroll slowly yourself).\nF9 finishes; Esc stops early.',parent=root)
@@ -308,7 +347,7 @@ def launch(app):
         ui['tray']=True; paint(); root.after(180,hide)
     def act(e):
         h=hit(e.x,e.y)
-        {'scroll':lambda:choose('scroll'),'region':lambda:choose('region'),'screen':lambda:choose('screen'),
+        {'scroll':lambda:choose('scroll'),'region':lambda:choose('region'),'screen':lambda:choose('screen'),'web':lambda:choose('web'),
          'dashboard':lambda:webbrowser.open('http://127.0.0.1:2121'),'launch':toggle_launch,'tray':to_tray,
          'exit':quit_all,'close':lambda:set_expanded(False),'update':start_update}.get(h,lambda:None)()
     def set_badge(on):
@@ -384,10 +423,10 @@ def launch(app):
     bub.bind('<Enter>',enter); bub.bind('<Leave>',leave_bubble)
     root.geometry(f"{B}x{B}{int(settings.get('x',root.winfo_screenwidth()-B-24)):+d}{int(settings.get('y',120)):+d}")
     icon=make_bubble(64).convert('RGBA'); icon.putdata([(0,0,0,0) if p[:3]==KEY_RGB else p for p in icon.getdata()])
-    tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Scrolling capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
+    tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Scrolling capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Website capture',lambda:commands.put(lambda:choose('web'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
     threading.Thread(target=tray.run,daemon=True).start()
     if getattr(sys,'frozen',False): threading.Thread(target=checker,daemon=True).start()
-    failed=[str(i) for i in (1,2,3) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]
+    failed=[str(i) for i in (1,2,3,4) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]
     for _ in range(12):
         if not failed: break
         time.sleep(.25); failed=[i for i in failed if not u.RegisterHotKey(None,int(i),0x4002,ord(i))]
@@ -434,9 +473,9 @@ def launch(app):
         nonlocal active,own_job,scroll_running
         msg=wintypes.MSG()
         while u.PeekMessageW(ctypes.byref(msg),None,0x312,0x312,1):
-            mode={1:'scroll',2:'region',3:'screen'}.get(msg.wParam)
+            mode={1:'scroll',2:'region',3:'screen',4:'web'}.get(msg.wParam)
             if mode: choose(mode)
-        if active and u.GetAsyncKeyState(0x1b)&0x8000: cancel()
+        if active and ui.get('mode')!='web' and u.GetAsyncKeyState(0x1b)&0x8000: cancel()
         if scroll_running and active:
             for vk in (0x77,0x78):
                 down=bool(u.GetAsyncKeyState(vk)&0x8000)

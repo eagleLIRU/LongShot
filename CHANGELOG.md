@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.3.0
+
+Website capture is back in the floating menu (Ctrl + 4, also in the tray menu). Type a website address and LongShot opens it in a browser window with a LongShot toolbar on top. Scroll to the part you want, then choose Full page, Visible area or Select area. Select area shows a red box you can move and resize; hold an edge near the top or bottom of the window (or scroll while dragging) to stretch it past the screen. The capture then opens in the usual preview with Copy, Save as, Edit and Delete. Nothing on the page is hidden or blurred. Closing the browser or pressing Cancel stops the capture.
+
 ## 1.2.9
 
 Fixed "Could not register Ctrl + 1, Ctrl + 2, Ctrl + 3": only one LongShot runs at a time now, so a second copy can no longer start without its shortcuts. Shortcut registration also retries briefly after a restart.

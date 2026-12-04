@@ -3,9 +3,9 @@ from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 from PIL import Image
-from capture import browser_capture,desktop_capture
+from capture import browser_capture,desktop_capture,web_session
 ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
-VERSION='1.2.9'
+VERSION='1.3.0'
 lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
 def run(data):
     LIVE.unlink(missing_ok=True)
@@ -25,7 +25,8 @@ def run(data):
         if mode=='web':
             url=data['url'].strip(); url=url if '://' in url else 'https://'+url; u=urlsplit(url)
             if u.scheme not in ('http','https') or not u.hostname: raise ValueError('Enter a valid HTTP or HTTPS URL.')
-            browser_capture(url,p,progress,stop,int(data.get('width',1440)))
+            if data.get('interactive'): web_session(url,p,progress,stop)
+            else: browser_capture(url,p,progress,stop,int(data.get('width',1440)))
         else:
             region=data.get('region') or None
             if region and (len(region)!=4 or region[2]<=region[0] or region[3]<=region[1]): raise ValueError('Invalid capture region.')
