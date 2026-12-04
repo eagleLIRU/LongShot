@@ -5,17 +5,20 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
                    progress, stop, preview, join_frames, stitch,
                    manual=False, finish=None, pause=None):
     partial = None
+    deltas = []  # new rows each kept frame adds; avoids re-matching every frame for each preview
+    step, cap = wheel, 1200  # wheel units per scroll; set to about half the area once one scroll is measured
     unchanged = 0
+    lost = False
     attempts = 0
     last_notice = None
     def requested(event):
         return event is not None and event.is_set()
-    def append(frame):
-        delta = join_frames(frames[-1], frame)
+    def append(frame, delta=None):
+        if delta is None: delta = join_frames(frames[-1], frame)
         if delta:
-            frames.append(frame)
+            frames.append(frame); deltas.append(delta)
             if preview:
-                image = stitch(frames)
+                image = stitch(frames, deltas)
                 image.thumbnail((720,16000))
                 preview(image)
         return delta
@@ -41,10 +44,10 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
             stop.wait(.15)
             continue
         last_notice=None
-        amount = wheel
+        amount = step
         # A single notch can be ignored by some apps. Probe larger whole notches
         # on subsequent unchanged frames, then settle before calling it a stall.
-        if unchanged: amount = min(max(wheel, 120)*3, wheel+120*min(unchanged,2))
+        if unchanged: amount = min(max(step, 120)*3, step+120*min(unchanged,2))
         delta = None
         frame = None
         while amount >= 120:
@@ -63,16 +66,24 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
                 try: same = join_frames(frames[-1],restored)==0
                 except ValueError: same=False
                 if not same: break
-                amount=(amount//240)*120
+                amount=(amount//240)*120; cap=max(120,amount)
         if stop.is_set(): partial='Stopped early'; break
         if delta is None:
             if requested(finish) or requested(pause): continue
-            if pause is not None:
-                pause.set(); progress('Overlap lost · scroll back slowly · F8 retry or F9 finish', 10); continue
+            # Never wait silently: the button is hidden during capture, so a hidden pause looked like
+            # "one scroll, then nothing". Give moving content a moment, try once more, else save.
+            if not lost:
+                lost=True; step=120
+                if stop.wait(.8): partial='Stopped early'; break
+                continue
             partial='Could not match further scrolling; verified portion saved'; break
         attempts += 1
         if delta:
-            append(frame); unchanged=0
+            append(frame, delta); unchanged=0; lost=False
+            height = getattr(frame, 'height', 0)
+            if height:
+                # Measured pixels per wheel unit: scroll about half the area per step (fast, safe overlap).
+                step = max(120, min(cap, int(.5*height*amount/delta/120)*120))
         else:
             unchanged+=1
             if unchanged>=5:
@@ -91,5 +102,5 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
                     partial='Scrolling stopped; bottom inferred, not independently verified'; break
         progress(f'Captured {len(frames)} viewports',min(90,10+int(80*attempts/limit)))
     else: partial='Capture limit reached; verified portion saved'
-    stitch(frames).save(path)
+    stitch(frames, deltas).save(path)
     return partial

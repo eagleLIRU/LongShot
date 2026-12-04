@@ -3,29 +3,41 @@ import numpy as np
 import time, os, shutil
 
 def join_frames(a,b,min_overlap=48):
-    # Match a suffix of the previous viewport to a prefix of the next.
+    """Return how many new rows `b` adds below `a` (0 = page did not move).
+    Rows that stay put in both frames (sticky headers, toolbars) and small moving bits
+    (spinners, carets) are ignored, so real websites and apps can still be matched."""
     aa=np.asarray(a.convert('RGB')); bb=np.asarray(b.convert('RGB'))
     if aa.shape!=bb.shape: raise ValueError('Capture dimensions changed')
     if np.array_equal(aa,bb): return 0
     h,w,_=aa.shape
-    # Sample horizontal pixels, find candidate overlap using a short textured strip.
-    step=max(1,w//240); x=slice(0,w,step)
-    p=bb[:min_overlap,x].astype(np.int16)
+    x=slice(0,w,max(1,w//240))
+    A=aa[:,x].astype(np.int16); B=bb[:,x].astype(np.int16)
+    def differs(P,Q): return np.abs(P-Q).max(axis=2)>24  # per sampled pixel
+    textured=B.max(axis=(1,2))-B.min(axis=(1,2))>24
+    same=differs(A,B); static=same.mean(axis=1)<=.02
+    if not textured.any(): raise ValueError('Nothing to match in this area. Select content with text or images.')
+    if same[textured].mean()<=.01: return 0  # nothing scrolled; only small bits changed
+    moving=textured&~static
+    # Coarse row fingerprints (8 column bands) to rank shifts quickly, then verify on pixels.
+    k=A.shape[1]; bands=[slice(i*k//8,max(i*k//8+1,(i+1)*k//8)) for i in range(8)]
+    fa=np.stack([A[:,c].mean(axis=(1,2)) for c in bands],1); fb=np.stack([B[:,c].mean(axis=(1,2)) for c in bands],1)
     scores=[]
-    for n in range(min_overlap,h):
-        q=aa[h-n:h-n+min_overlap,x].astype(np.int16)
-        scores.append((float(np.abs(p-q).mean()),n))
-    for _,n in sorted(scores)[:20]:
-        d=float(np.abs(aa[-n:,x].astype(np.int16)-bb[:n,x].astype(np.int16)).mean())
-        if d<1.5: return h-n
-    raise ValueError('Could not find a reliable overlap. Use a smaller scroll step and avoid moving content or sticky bars.')
+    for s in range(1,h-min_overlap+1):
+        m=moving[:h-s]; n=int(m.sum())
+        if n<12: continue
+        ok=(np.abs(fa[s:]-fb[:h-s]).max(axis=1)<3)[m].sum()/n
+        if ok>=.7: scores.append((-ok,s))
+    for _,s in sorted(scores)[:8]:
+        m=moving[:h-s]
+        if differs(A[s:],B[:h-s])[m].mean()<=.04: return s
+    raise ValueError('Could not find a reliable overlap. Use a smaller scroll step and avoid moving content.')
 
-def stitch(frames):
-    parts=[frames[0]]; prev=frames[0]
-    for frame in frames[1:]:
-        delta=join_frames(prev,frame)
-        if delta: parts.append(frame.crop((0,frame.height-delta,frame.width,frame.height)))
-        prev=frame
+def stitch(frames,deltas=None):
+    """Stack frames; `deltas` (new rows per frame, as returned by join_frames) skips re-matching."""
+    if deltas is None:
+        deltas=[]
+        for prev,frame in zip(frames,frames[1:]): deltas.append(join_frames(prev,frame))
+    parts=[frames[0]]+[f.crop((0,f.height-d,f.width,f.height)) for f,d in zip(frames[1:],deltas) if d]
     out=Image.new('RGB',(parts[0].width,sum(p.height for p in parts)))
     y=0
     for p in parts: out.paste(p,(0,y)); y+=p.height
@@ -237,7 +249,9 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
         for _ in range(12):
             if stop.wait(.15): return previous
             current=grab()
-            if np.array_equal(np.asarray(previous),np.asarray(current)): return current
+            try: settled=join_frames(previous,current)==0  # ignores spinners, carets and other small motion
+            except ValueError: settled=False
+            if settled: return current
             previous=current
         return previous
     return capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path, progress, stop, preview, join_frames, stitch, manual, finish, pause)

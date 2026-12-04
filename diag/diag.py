@@ -20,7 +20,7 @@ def edge(url, profile):
     p = subprocess.Popen([EDGE, '--no-first-run', '--no-default-browser-check', '--disable-features=msEdgeSidebarV2', f'--user-data-dir={profile}', '--window-position=0,0', '--window-size=1000,760', '--new-window', url])
     time.sleep(8); return p
 
-LIMIT = 60
+LIMIT = 150
 def scroll_case(name):
     import app, capture
     L(f'=== scroll case {name}  screen', u.GetSystemMetrics(0), u.GetSystemMetrics(1))

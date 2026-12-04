@@ -12,10 +12,9 @@ jobs:
         with: {python-version: '3.12'}
       - run: python -m pip install -r requirements.txt
       - run: python diag/page.py out/pages
-      - run: python diag/diag.py out/diag scroll anim,real,sticky
+      - run: python diag/diag.py out/diag scroll plain,real,anim
         continue-on-error: true
-      - if: false
-        run: python diag/diag.py out/diag app
+      - run: python diag/diag.py out/diag app
         continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()

@@ -16,7 +16,7 @@ class SessionTests(unittest.TestCase):
             if not 0<=b-a<100: raise ValueError('no overlap')
             return b-a
         class Output:
-            def __init__(self,frames): self.frames=frames[:]
+            def __init__(self,frames,deltas=None): self.frames=frames[:]
             def save(self,path): saved.extend(self.frames)
         result=capture_scroll([0],grab,grab,scroll,120,limit,'unused',lambda *x:None,Stop(),None,join,Output,manual,finish,pause)
         return result,saved,scrolls
