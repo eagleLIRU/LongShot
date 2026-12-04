@@ -20,6 +20,7 @@ def edge(url, profile):
     p = subprocess.Popen([EDGE, '--no-first-run', '--no-default-browser-check', '--disable-features=msEdgeSidebarV2', f'--user-data-dir={profile}', '--window-position=0,0', '--window-size=1000,760', '--new-window', url])
     time.sleep(8); return p
 
+LIMIT = 60
 def scroll_case(name):
     import app, capture
     L(f'=== scroll case {name}  screen', u.GetSystemMetrics(0), u.GetSystemMetrics(1))
@@ -41,7 +42,7 @@ def scroll_case(name):
     while t.is_alive():
         m = (app.job.get('message'), pause.is_set())
         if m != last: L(f'  t={time.monotonic()-t0:.2f} status {m}'); last = m
-        if time.monotonic() - t0 > 120 and not finish.is_set(): L('  WATCHDOG: still running after 120s, pressing finish'); finish.set()
+        if time.monotonic() - t0 > LIMIT and not finish.is_set(): L('  WATCHDOG: still running after 120s, pressing finish'); finish.set()
         time.sleep(.05)
     L('  result', json.dumps({k: v for k, v in app.job.items() if k != 'preview'}))
     shot(f'{name}-after')
@@ -122,7 +123,7 @@ def app_case():
 if __name__ == '__main__':
     which = sys.argv[2] if len(sys.argv) > 2 else 'all'
     if which in ('all', 'scroll'):
-        for n in ('plain', 'sticky', 'anim'):
+        for n in (sys.argv[3].split(',') if len(sys.argv) > 3 else ('plain', 'sticky', 'anim', 'real')):
             try: scroll_case(n)
             except Exception as e: L('  ERROR', repr(e))
     if which in ('all', 'app'): app_case()
