@@ -7,6 +7,18 @@ import net from 'node:net';
 
 const MAX_BYTES = 4_200_000;          // base64 text; Vercel's response limit is 4.5 MB
 const MAX_HEIGHT = 30_000;            // tallest page we capture, in CSS pixels
+const BUDGET_MS = 200_000;            // stop adding parts after this, well inside the 300 s limit
+
+// One browser per server instance, one capture at a time: Vercel can run several requests in the
+// same instance, and parallel launches fail (ETXTBSY) or run out of memory.
+let browserPromise = null, queue = Promise.resolve();
+async function getBrowser() {
+  const b = browserPromise && await browserPromise.catch(() => null);
+  if (b && b.connected) return b;
+  browserPromise = (async () => puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true }))();
+  return browserPromise;
+}
+const serial = fn => { const run = queue.then(fn, fn); queue = run.catch(() => {}); return run; };
 
 function privateAddress(ip) {
   if (net.isIPv4(ip)) {
@@ -26,16 +38,19 @@ async function publicUrl(raw) {
   return url;
 }
 
-export default async function handler(req, res) {
+export default function handler(req, res) { return serial(() => capture(req, res)); }
+
+async function capture(req, res) {
   const url = await publicUrl(String(req.query.url || '').trim());
   if (!url) return res.status(400).json({ error: 'Enter a public website address, for example example.com' });
   const width = Math.min(1920, Math.max(360, parseInt(req.query.width, 10) || 1440));
-  let browser; const t0 = Date.now(), ms = {};
+  let page; const t0 = Date.now(), ms = {};
   const mark = k => { ms[k] = Date.now() - t0; };
   try {
-    browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width, height: 900 } });
+    const browser = await getBrowser();
     mark('launch');
-    const page = await browser.newPage();
+    page = await browser.newPage();
+    await page.setViewport({ width, height: 900 });
     // Block requests to private networks (redirects or page resources).
     await page.setRequestInterception(true);
     page.on('request', r => {
@@ -63,14 +78,15 @@ export default async function handler(req, res) {
     if (estimate > MAX_BYTES * 0.9) { quality = Math.max(25, Math.floor(80 * MAX_BYTES / estimate * 0.6)); first = await grab(quality, 0); }
     mark('first');
     const parts = [first];
-    for (let y = 8000; y < height; y += 8000) { parts.push(await grab(quality, y)); mark('part' + parts.length); }
+    let done = Math.min(8000, height);
+    for (let y = 8000; y < height && Date.now() - t0 < BUDGET_MS; y += 8000) { parts.push(await grab(quality, y)); done = Math.min(y + 8000, height); mark('part' + parts.length); }
     const bytes = parts.reduce((n, p) => n + p.length, 0);
     if (bytes > MAX_BYTES) return res.status(413).json({ error: 'This page is too long to send in one go. Use the LongShot app for it.' });
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ url: url.href, width, height, cut: full > height, ms, parts });
+    res.status(200).json({ url: url.href, width, height: done, cut: full > done, ms, parts });
   } catch (e) {
     res.status(502).json({ error: 'Could not capture this website: ' + String(e.message || e).split('\n')[0].slice(0, 160), ms });
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    if (page) await page.close().catch(() => {});
   }
 }
