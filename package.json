@@ -1,0 +1,10 @@
+{
+  "name": "longshot-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@sparticuz/chromium": "158.0.0",
+    "puppeteer-core": "26.0.0"
+  }
+}

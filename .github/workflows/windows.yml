@@ -4,7 +4,7 @@ on:
   push:
     tags: ['v*']
     branches: [main]
-    paths-ignore: ['web/**', 'extension/**', 'docs/**', '**.md', 'vercel.json']
+    paths-ignore: ['web/**', 'api/**', 'package.json', 'package-lock.json', 'extension/**', 'docs/**', '**.md', 'vercel.json']
 permissions:
   contents: write
 jobs:

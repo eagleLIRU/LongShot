@@ -1,1 +1,1 @@
-{"buildCommand":"","outputDirectory":"web","framework":null}
+{"buildCommand":"","outputDirectory":"web","framework":null,"functions":{"api/shot.js":{"maxDuration":60}}}
