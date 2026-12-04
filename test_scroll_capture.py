@@ -40,12 +40,12 @@ def run(monkeypatch,tmp_path):
 
 def test_scroll_stitches_exact_pixels(run):
     src=page(); msg,img=run(Screen(src))
-    assert msg and 'bottom inferred' in msg and img.size==src.size and np.array_equal(np.asarray(img),np.asarray(src))
+    assert msg is None and img.size==src.size and np.array_equal(np.asarray(img),np.asarray(src))
 
 def test_overlap_recovery_retries_smaller_scroll(run):
     src=page(); screen=Screen(src,px_per_notch=150,max_jump=200)  # 2 notches = 300px jump overshoots; 1 notch works
     msg,img=run(screen,steps=2)
-    assert msg and 'bottom inferred' in msg and np.array_equal(np.asarray(img),np.asarray(src))
+    assert msg is None and np.array_equal(np.asarray(img),np.asarray(src))
 
 def test_unmatchable_content_keeps_verified_part(run):
     src=page(); msg,img=run(Screen(src,moving=True))

@@ -110,13 +110,21 @@ def app_case():
     menu(proc.pid, 'region'); time.sleep(1.5); drag((100, 150), (500, 450)); time.sleep(6); report('after-ctrl2-region')
     # Scrolling capture over Edge, automatic
     pe = edge((OUT.parent / 'pages' / 'plain.html').as_uri(), OUT.parent / 'prof-app')
-    menu(proc.pid, 'scroll'); time.sleep(2); report('ctrl1-dialog')
-    key(0x0d); key(0x0d, True); time.sleep(1.5)  # Yes = automatic
-    drag((60, 220), (900, 700))
-    for i in range(60):
+    u.SetCursorPos(500, 400); time.sleep(.3)
+    menu(proc.pid, 'scroll'); time.sleep(2); report('scroll-question')
+    key(0x0d); key(0x0d, True)  # Yes, capture this full page
+    for i in range(90):
         time.sleep(2); s = status(); L('   scroll status', s.get('state'), s.get('message'))
         if s.get('state') != 'running': break
-    time.sleep(2); report('after-ctrl1-scroll')
+    time.sleep(2); report('after-fullpage-scroll')
+    import shutil
+    menu(proc.pid, 'web'); time.sleep(2); report('web-box')
+    for ch in 'EXAMPLE.COM'.replace('.', '\xbe'): key(ord(ch)); key(ord(ch), True); time.sleep(.03)
+    key(0x0d); key(0x0d, True)
+    for i in range(60):
+        time.sleep(2); s = status(); L('   web status', s.get('state'), s.get('message'))
+        if s.get('state') != 'running': break
+    time.sleep(2); report('after-web')
     shot('app-final')
     pe.terminate(); proc.terminate(); time.sleep(1)
 

@@ -22,7 +22,7 @@ class SessionTests(unittest.TestCase):
         return result,saved,scrolls
     def test_delayed_scroll_does_not_end_early(self):
         result,frames,scrolls=self.run_session([0,0,0,40,80,120,120,120,120,120])
-        self.assertEqual(frames,[0,40,80,120]); self.assertIn('bottom inferred',result); self.assertGreater(len(scrolls),3)
+        self.assertEqual(frames,[0,40,80,120]); self.assertIsNone(result); self.assertGreater(len(scrolls),3)
     def test_no_scroll_not_success(self):
         result,frames,_=self.run_session([0]*10)
         self.assertIn('No scrolling detected',result); self.assertEqual(frames,[0])

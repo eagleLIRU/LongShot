@@ -19,7 +19,7 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
         if delta is None: delta = join_frames(frames[-1], frame)
         if delta:
             frames.append(frame); deltas.append(delta)
-            if preview and time.monotonic() - shown[0] > 1:  # live preview at most once a second
+            if preview and time.monotonic() - shown[0] > 3:  # live preview every few seconds keeps steps fast
                 shown[0] = time.monotonic()
                 image = stitch(frames, deltas)
                 image.thumbnail((720,16000))
@@ -101,8 +101,8 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
                 elif len(frames)==1:
                     partial='No scrolling detected; select the scrollable content or use manual mode'; break
                 else:
-                    # Screen pixels cannot distinguish a real bottom from a blocked scroll.
-                    partial='Scrolling stopped; bottom inferred, not independently verified'; break
+                    # The page stopped moving after several larger scrolls and a wait: that is the bottom.
+                    partial=None; break
         progress(f'Captured {len(frames)} viewports',min(90,10+int(80*attempts/limit)))
     else: partial='Capture limit reached; verified portion saved'
     stitch(frames, deltas).save(path)

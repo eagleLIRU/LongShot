@@ -223,7 +223,7 @@ def wheel_scroll(amount,pg):
         ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
     else: pg.scroll(round(amount/120))
 
-def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None):
+def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None,top=False):
     if os.name == "nt":
         import ctypes
         try: ctypes.windll.user32.SetProcessDPIAware()
@@ -241,6 +241,20 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
     if mode!='scroll': first.save(path); return
     if not box: raise ValueError('Enter a capture region for scrolling mode.')
     pg.moveTo((box[0]+box[2])//2,(box[1]+box[3])//2)
+    if top:
+        # Whole page: start at the very top, so the shot runs from the top to the footer.
+        progress('Going to the top of the page',6)
+        for _ in range(40):
+            wheel_scroll(3600,pg)
+            if stop.wait(.3): raise RuntimeError('Cancelled')
+            current=grab()
+            try: at_top=join_frames(first,current)==0
+            except ValueError: at_top=False
+            first=current
+            if at_top: break
+        if stop.wait(.4): raise RuntimeError('Cancelled')
+        first=grab()
+        if preview: preview(first)
     frames=[first]
     from scroll_session import capture_scroll
     wheel=max(1,steps)*120
