@@ -16,13 +16,13 @@ class SessionTests(unittest.TestCase):
             if not 0<=b-a<100: raise ValueError('no overlap')
             return b-a
         class Output:
-            def __init__(self,frames): self.frames=frames[:]
+            def __init__(self,frames,deltas=None): self.frames=frames[:]
             def save(self,path): saved.extend(self.frames)
         result=capture_scroll([0],grab,grab,scroll,120,limit,'unused',lambda *x:None,Stop(),None,join,Output,manual,finish,pause)
         return result,saved,scrolls
     def test_delayed_scroll_does_not_end_early(self):
         result,frames,scrolls=self.run_session([0,0,0,40,80,120,120,120,120,120])
-        self.assertEqual(frames,[0,40,80,120]); self.assertIn('bottom inferred',result); self.assertGreater(len(scrolls),3)
+        self.assertEqual(frames,[0,40,80,120]); self.assertIsNone(result); self.assertGreater(len(scrolls),3)
     def test_no_scroll_not_success(self):
         result,frames,_=self.run_session([0]*10)
         self.assertIn('No scrolling detected',result); self.assertEqual(frames,[0])

@@ -42,3 +42,31 @@ def test_clipboard_copy(tmp_path):
     finally: win32clipboard.CloseClipboard()
     w,h=int.from_bytes(dib[4:8],'little',signed=True),int.from_bytes(dib[8:12],'little',signed=True)
     assert (w,abs(h))==(37,21)
+
+def test_full_page_scroll_in_real_edge(tmp_path):
+    """Real Edge page with a sticky header that shrinks on scroll and a spinning badge in view:
+    the old matcher scrolled once, scrolled back and stalled here. It must now reach THE END."""
+    import subprocess, native, app
+    edge=r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+    if not os.path.isfile(edge): pytest.skip('Edge not installed')
+    body=''.join(f'<section style="padding:20px 40px;border-bottom:1px solid #ddd"><h2 style="color:#b00">Section {i}</h2><p>'+' '.join(f'word{i}-{j}' for j in range(60))+'</p></section>' for i in range(25))
+    html=('<!doctype html><body style="margin:0;font:18px/1.5 Segoe UI,sans-serif">'
+          '<header style="position:sticky;top:0;background:#D71920;color:#fff;padding:18px 40px;font-size:22px">Sticky header</header>'
+          '<div style="position:fixed;left:300px;top:300px;width:40px;height:40px;background:#08f;animation:s 1s linear infinite"></div><style>@keyframes s{to{transform:rotate(360deg)}}</style>'
+          f'{body}<p style="padding:40px;font-size:30px;background:#1d1b1e;color:#fff">THE END</p>'
+          '<script>addEventListener("scroll",()=>{document.querySelector("header").style.padding=scrollY>60?"6px 40px":"18px 40px"})</script></body>')
+    page=tmp_path/'page.html'; page.write_text(html,encoding='utf-8')
+    p=subprocess.Popen([edge,'--no-first-run','--no-default-browser-check',f'--user-data-dir={tmp_path/"prof"}','--window-position=0,0','--window-size=1000,760','--new-window',page.as_uri()])
+    try:
+        time.sleep(8)
+        import ctypes; u=ctypes.windll.user32
+        hwnd=u.GetForegroundWindow(); area=native.page_area(hwnd)
+        u.SetCursorPos((area[0]+area[2])//2,(area[1]+area[3])//2)
+        import capture
+        out=tmp_path/'full.png'
+        msg=capture.desktop_capture('scroll',out,lambda *a:None,threading.Event(),area,1,300,delay=0,top=True)
+        img=np.asarray(Image.open(out).convert('RGB'))
+        assert msg is None, msg
+        assert img.shape[0]>5*(area[3]-area[1]), img.shape
+        bottom=img[-120:]; assert (np.abs(bottom.astype(int)-[29,27,30]).sum(axis=2)<30).mean()>.3, 'THE END footer missing'
+    finally: p.terminate()

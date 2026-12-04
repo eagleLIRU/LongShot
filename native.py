@@ -171,6 +171,22 @@ def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=No
 
 RED_RGB=(215,25,32)
 
+def page_area(hwnd):
+    """Screen rectangle of the page inside a window: the web page area of Chrome/Edge/Electron
+    windows (no tabs or address bar), otherwise the window's client area."""
+    u=ctypes.windll.user32; best=[None,0]
+    @ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)
+    def each(h,_):
+        cls=ctypes.create_unicode_buffer(64); u.GetClassNameW(h,cls,64)
+        if cls.value=='Chrome_RenderWidgetHostHWND' and u.IsWindowVisible(h):
+            r=wintypes.RECT(); u.GetWindowRect(h,ctypes.byref(r)); a=(r.right-r.left)*(r.bottom-r.top)
+            if a>best[1]: best[:]=[(r.left,r.top,r.right,r.bottom),a]
+        return True
+    u.EnumChildWindows(hwnd,each,0)
+    if best[0]: return best[0]
+    r=wintypes.RECT(); u.GetClientRect(hwnd,ctypes.byref(r)); pt=wintypes.POINT(0,0); u.ClientToScreen(hwnd,ctypes.byref(pt))
+    return (pt.x,pt.y,pt.x+r.right,pt.y+r.bottom)
+
 def copy_image_to_clipboard(path):
     """Put a PNG on the Windows clipboard as a device-independent bitmap (pastes into any app)."""
     import io, win32clipboard
@@ -211,8 +227,7 @@ def launch(app):
         for i in (1,2,3,4): u.UnregisterHotKey(None,i)
         if tray: tray.stop()
         root.destroy()
-    scroll_finish=threading.Event(); scroll_pause=threading.Event(); manual_scroll=False; scroll_running=False
-    key_down=set()
+    scroll_finish=threading.Event(); scroll_running=False
     def start(mode,region=None,url=None):
         nonlocal scroll_running
         nonlocal active,own_job
@@ -222,8 +237,11 @@ def launch(app):
                 active=False; show(); messagebox.showinfo('LongShot','A capture is already running.'); return
             app.stop.clear(); app.job.clear(); app.job.update(state='running',progress=0,message='Preparing')
         own_job=True
-        scroll_running=mode=='scroll'; scroll_finish.clear(); scroll_pause.clear()
-        threading.Thread(target=app.run,args=({'mode':mode,'url':url,'interactive':True,'region':region,'steps':1,'limit':150,'delay':0,'all_screens':True,'manual':manual_scroll if mode=='scroll' else False,'_finish':scroll_finish,'_pause':scroll_pause},),daemon=True).start()
+        scroll_running=mode=='scroll'; scroll_finish.clear()
+        if mode=='web':
+            try: tray.notify('Capturing the whole page. The screenshot opens here when it is ready.','LongShot')
+            except Exception: pass
+        threading.Thread(target=app.run,args=({'mode':mode,'url':url,'region':region,'steps':1,'limit':300,'delay':0,'all_screens':True,'top':mode=='scroll','_finish':scroll_finish},),daemon=True).start()
     def cancel():
         nonlocal selector,active
         if selector is not None:
@@ -236,7 +254,7 @@ def launch(app):
         win=tk.Toplevel(root); ui['asking']=win; win.title('LongShot — Website capture'); win.attributes('-topmost',True); win.configure(bg='#FCF8F8'); win.resizable(False,False)
         body=tk.Frame(win,bg='#FCF8F8',padx=22,pady=18); body.pack(fill='both',expand=True)
         tk.Label(body,text='Capture a website',font=('Segoe UI',17,'bold'),bg='#FCF8F8',fg='#1D1B1E').pack(anchor='w')
-        tk.Label(body,text='Type the address. LongShot opens it in a browser window: scroll to the part you want, then choose Full page, Visible area or Select area.',bg='#FCF8F8',fg='#6B6970',wraplength=420,justify='left').pack(anchor='w',pady=(4,12))
+        tk.Label(body,text='Type the address. LongShot loads the website and captures the whole page, from the top to the very bottom.',bg='#FCF8F8',fg='#6B6970',wraplength=420,justify='left').pack(anchor='w',pady=(4,12))
         var=tk.StringVar(value=settings.get('last_url',''))
         box=tk.Frame(body,bg=RED,padx=2,pady=2); box.pack(fill='x')
         entry=tk.Entry(box,textvariable=var,font=('Segoe UI',12),relief='flat',bd=6,bg='white',fg='#1D1B1E',insertbackground=RED); entry.pack(fill='x')
@@ -249,7 +267,7 @@ def launch(app):
             if not raw or not good: err.set('Enter a website address, for example example.com'); return
             result[0]=url; settings['last_url']=raw; win.destroy()
         bar=tk.Frame(body,bg='#FCF8F8'); bar.pack(fill='x')
-        for title,fn in [('Open website',ok),('Cancel',win.destroy)]:
+        for title,fn in [('Capture full page',ok),('Cancel',win.destroy)]:
             tk.Button(bar,text=title,command=fn,font=('Segoe UI Semibold',10),bg=RED if title!='Cancel' else '#F3ECED',fg='white' if title!='Cancel' else '#1D1B1E',activebackground='#B8121A' if title!='Cancel' else '#FDF0F0',activeforeground='white' if title!='Cancel' else '#1D1B1E',relief='flat',bd=0,padx=12,pady=8,cursor='hand2').pack(side='left',padx=(0,6),expand=True,fill='x')
         win.bind('<Return>',ok); win.bind('<Escape>',lambda e:win.destroy())
         win.update_idletasks(); win.geometry(f'+{(win.winfo_screenwidth()-win.winfo_width())//2}+{(win.winfo_screenheight()-win.winfo_height())//3}')
@@ -257,7 +275,7 @@ def launch(app):
         ui.pop('asking',None)
         return result[0]
     def choose(mode):
-        nonlocal active,manual_scroll
+        nonlocal active
         if ui.get('asking') is not None:
             ui['asking'].lift(); return
         if active or app.job['state']=='running': return
@@ -268,12 +286,14 @@ def launch(app):
             if not url or active or app.job['state']=='running': return
             try: save()
             except Exception: pass
-            active=True; hide(); root.after(150,lambda:start('web',url=url)); return
+            # Loads the site off-screen (no extra browser window) and captures it top to bottom; the button stays.
+            active=True; start('web',url=url); return
         if mode=='scroll':
-            set_expanded(False)
-            choice=messagebox.askyesnocancel('LongShot','Automatic scrolling?\nYes: automatic (F8 pauses/resumes).\nNo: manual (scroll slowly yourself).\nF9 finishes; Esc stops early.',parent=root)
-            if choice is None: return
-            manual_scroll=not choice
+            set_expanded(False); target=ui.get('target')
+            if not target or not u.IsWindow(target):
+                messagebox.showinfo('LongShot','Click the page you want to capture first, then press the LongShot button again.',parent=root); return
+            if not messagebox.askyesno('LongShot','Capture this full page?\n\nLongShot scrolls it from the top to the very bottom by itself.\nEsc stops early.',parent=root): return
+            active=True; hide(); root.after(250,lambda:start('scroll',page_area(target))); return
         active=True; set_expanded(False); hide(); root.after(250,lambda: select(mode) if mode!='screen' else start(mode))
     def select(mode):
         nonlocal selector
@@ -281,7 +301,7 @@ def launch(app):
         x,y,w,h=[u.GetSystemMetrics(i) for i in (76,77,78,79)]
         selector=tk.Toplevel(root); selector.overrideredirect(True); selector.attributes('-topmost',True); selector.attributes('-alpha',.30)
         selector.geometry(f'{w}x{h}{x:+d}{y:+d}'); c=tk.Canvas(selector,bg='#111111',cursor='crosshair',highlightthickness=0); c.pack(fill='both',expand=True)
-        c.create_text(w//2,36,text='Draw around scrolling content · release to start' if mode=='scroll' else 'Draw an area · release to capture',fill='white',font=('Segoe UI Semibold',16))
+        c.create_text(w//2,36,text='Draw an area · release to capture',fill='white',font=('Segoe UI Semibold',16))
         origin=[]; rect=[]
         def down(e):
             origin[:]=[e.x_root,e.y_root]; rect[:]=[c.create_rectangle(e.x,e.y,e.x,e.y,outline=RED,width=3)]
@@ -470,22 +490,19 @@ def launch(app):
         tk.Button(body,text='Open screenshot folder',command=lambda:os.startfile(str(app.OUT)),relief='flat',bd=0,bg='#FCF8F8',fg='#A3141A',activebackground='#FCF8F8',cursor='hand2').pack(anchor='w',pady=(10,0))
         win.bind('<Escape>',lambda e:win.destroy()); win.lift()
     def poll():
+        try: poll_once()
+        finally:
+            if not quitting: root.after(60,poll)  # keep the button alive even if one step fails
+    def poll_once():
         nonlocal active,own_job,scroll_running
         msg=wintypes.MSG()
         while u.PeekMessageW(ctypes.byref(msg),None,0x312,0x312,1):
             mode={1:'scroll',2:'region',3:'screen',4:'web'}.get(msg.wParam)
             if mode: choose(mode)
         if active and ui.get('mode')!='web' and u.GetAsyncKeyState(0x1b)&0x8000: cancel()
-        if scroll_running and active:
-            for vk in (0x77,0x78):
-                down=bool(u.GetAsyncKeyState(vk)&0x8000)
-                if down and vk not in key_down:
-                    if vk==0x78: scroll_finish.set()
-                    elif scroll_pause.is_set(): scroll_pause.clear()
-                    else: scroll_pause.set()
-                if down: key_down.add(vk)
-                else: key_down.discard(vk)
-        else: key_down.clear()
+        if scroll_running and active and u.GetAsyncKeyState(0x78)&0x8000: scroll_finish.set()  # F9 finishes now
+        fg=u.GetForegroundWindow(); pid=wintypes.DWORD(); u.GetWindowThreadProcessId(fg,ctypes.byref(pid))
+        if fg and pid.value!=os.getpid(): ui['target']=fg  # the page the person was last on
         if expanded:
             pt=wintypes.POINT(); u.GetCursorPos(ctypes.byref(pt))
             inside=lambda w:w.winfo_viewable() and w.winfo_rootx()<=pt.x<w.winfo_rootx()+w.winfo_width() and w.winfo_rooty()<=pt.y<w.winfo_rooty()+w.winfo_height()
@@ -502,5 +519,4 @@ def launch(app):
             if app.job['state']=='done':
                 capture_preview(app.job.copy())
             elif app.job['state']=='error': messagebox.showerror('LongShot',app.job['message'],parent=root)
-        root.after(60,poll)
     root.after(60,poll); root.mainloop()

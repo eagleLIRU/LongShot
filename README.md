@@ -46,17 +46,16 @@ Long screenshots, original pixels and a clean workspace for Windows. Your images
 
 | Shortcut | Action |
 | --- | --- |
-| <kbd>Ctrl</kbd> + <kbd>1</kbd> | Scrolling capture: select a region, then LongShot scrolls and stitches it |
+| <kbd>Ctrl</kbd> + <kbd>1</kbd> | Long screenshot of the page you are on: answer "Capture this full page?" and LongShot scrolls from top to bottom |
 | <kbd>Ctrl</kbd> + <kbd>2</kbd> | Draw capture area: capture a still region |
 | <kbd>Ctrl</kbd> + <kbd>3</kbd> | Full screenshot |
-| <kbd>Ctrl</kbd> + <kbd>4</kbd> | Website capture: type an address, scroll, then capture the full page, the visible area or a box you resize |
-| <kbd>F8</kbd> | Pause or resume a scrolling capture |
+| <kbd>Ctrl</kbd> + <kbd>4</kbd> | Website capture: type an address and get the whole page, top to bottom |
 | <kbd>F9</kbd> | Finish a scrolling capture |
 | <kbd>Esc</kbd> | Cancel the current selection or capture |
 
 If another app already uses one of these shortcuts, LongShot tells you and you can use the floating menu instead.
 
-**Tips for scrolling capture:** leave sticky headers and footers out of the region, and pick an area whose content scrolls smoothly. LongShot stops when the page stops changing, and it refuses to guess pixels it can't match.
+**Tips for long screenshots:** click the page first so LongShot knows which window to capture. Sticky headers and small animations are handled; LongShot stops at the bottom of the page and never guesses pixels it can't match.
 
 ## Chrome companion
 

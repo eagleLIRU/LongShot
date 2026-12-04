@@ -2,6 +2,14 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.3.1
+
+Long screenshots now go all the way down. Click the page you want, press the LongShot button (or Ctrl + 1) and answer "Capture this full page?": LongShot jumps to the top and scrolls to the footer by itself. It no longer gives up on pages with a sticky header, a spinner or other moving bits (before, it scrolled once, scrolled back a little and then waited silently with the button hidden). It also scrolls about half the page height per step instead of one wheel notch and stays fast on long pages. Manual scrolling and F8 pause are gone; F9 finishes early and Esc stops.
+
+The red button always comes back after a capture and stays until you hide or exit it.
+
+Website capture (Ctrl + 4) is back to the simple version: type the address in the small LongShot box and it loads the site out of sight and captures the whole page, top to bottom. No extra browser window opens. Pages that need a login are captured as a visitor would see them.
+
 ## 1.3.0
 
 Website capture is back in the floating menu (Ctrl + 4, also in the tray menu). Type a website address and LongShot opens it in a browser window with a LongShot toolbar on top. Scroll to the part you want, then choose Full page, Visible area or Select area. Select area shows a red box you can move and resize; hold an edge near the top or bottom of the window (or scroll while dragging) to stretch it past the screen. The capture then opens in the usual preview with Copy, Save as, Edit and Delete. Nothing on the page is hidden or blurred. Closing the browser or pressing Cancel stops the capture.
