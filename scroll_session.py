@@ -1,4 +1,5 @@
 """Desktop scrolling session; no new third-party dependencies."""
+import time
 
 
 def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
@@ -9,6 +10,7 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
     step, cap = wheel, 1200  # wheel units per scroll; set to about half the area once one scroll is measured
     unchanged = 0
     lost = False
+    shown = [0.0]
     attempts = 0
     last_notice = None
     def requested(event):
@@ -17,7 +19,8 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
         if delta is None: delta = join_frames(frames[-1], frame)
         if delta:
             frames.append(frame); deltas.append(delta)
-            if preview:
+            if preview and time.monotonic() - shown[0] > 1:  # live preview at most once a second
+                shown[0] = time.monotonic()
                 image = stitch(frames, deltas)
                 image.thumbnail((720,16000))
                 preview(image)

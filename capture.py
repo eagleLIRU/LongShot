@@ -12,24 +12,25 @@ def join_frames(a,b,min_overlap=48):
     h,w,_=aa.shape
     x=slice(0,w,max(1,w//240))
     A=aa[:,x].astype(np.int16); B=bb[:,x].astype(np.int16)
-    def differs(P,Q): return np.abs(P-Q).max(axis=2)>24  # per sampled pixel
+    # A row "matches" when at most 8% of its sampled pixels differ, so a spinner, caret or
+    # small animated badge in that row does not break the match.
+    def row_ok(P,Q): return (np.abs(P-Q).max(axis=2)>24).mean(axis=1)<=.08
     textured=B.max(axis=(1,2))-B.min(axis=(1,2))>24
-    same=differs(A,B); static=same.mean(axis=1)<=.02
     if not textured.any(): raise ValueError('Nothing to match in this area. Select content with text or images.')
-    if same[textured].mean()<=.01: return 0  # nothing scrolled; only small bits changed
-    moving=textured&~static
-    # Coarse row fingerprints (8 column bands) to rank shifts quickly, then verify on pixels.
+    static=row_ok(A,B)
+    if static[textured].mean()>=.95: return 0  # nothing scrolled; only small bits changed
+    moving=textured&~static  # rows that stay put (sticky headers, toolbars) cannot show the scroll
+    # Coarse row fingerprints (8 column bands) rank the shifts quickly; then verify on pixels.
     k=A.shape[1]; bands=[slice(i*k//8,max(i*k//8+1,(i+1)*k//8)) for i in range(8)]
     fa=np.stack([A[:,c].mean(axis=(1,2)) for c in bands],1); fb=np.stack([B[:,c].mean(axis=(1,2)) for c in bands],1)
     scores=[]
     for s in range(1,h-min_overlap+1):
         m=moving[:h-s]; n=int(m.sum())
         if n<12: continue
-        ok=(np.abs(fa[s:]-fb[:h-s]).max(axis=1)<3)[m].sum()/n
-        if ok>=.7: scores.append((-ok,s))
+        ok=((np.abs(fa[s:]-fb[:h-s])<3).sum(axis=1)>=6)[m].sum()/n
+        if ok>=.6: scores.append((-ok,s))
     for _,s in sorted(scores)[:8]:
-        m=moving[:h-s]
-        if differs(A[s:],B[:h-s])[m].mean()<=.04: return s
+        if row_ok(A[s:],B[:h-s])[moving[:h-s]].mean()>=.8: return s
     raise ValueError('Could not find a reliable overlap. Use a smaller scroll step and avoid moving content.')
 
 def stitch(frames,deltas=None):
