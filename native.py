@@ -254,7 +254,7 @@ def launch(app):
         win=tk.Toplevel(root); ui['asking']=win; win.title('LongShot — Website capture'); win.attributes('-topmost',True); win.configure(bg='#FCF8F8'); win.resizable(False,False)
         body=tk.Frame(win,bg='#FCF8F8',padx=22,pady=18); body.pack(fill='both',expand=True)
         tk.Label(body,text='Capture a website',font=('Segoe UI',17,'bold'),bg='#FCF8F8',fg='#1D1B1E').pack(anchor='w')
-        tk.Label(body,text='Type the address. LongShot opens it in a browser window: scroll to the part you want, then choose Full page, Visible area or Select area.',bg='#FCF8F8',fg='#6B6970',wraplength=420,justify='left').pack(anchor='w',pady=(4,12))
+        tk.Label(body,text='Type the address. LongShot loads the website and captures the whole page, from the top to the very bottom.',bg='#FCF8F8',fg='#6B6970',wraplength=420,justify='left').pack(anchor='w',pady=(4,12))
         var=tk.StringVar(value=settings.get('last_url',''))
         box=tk.Frame(body,bg=RED,padx=2,pady=2); box.pack(fill='x')
         entry=tk.Entry(box,textvariable=var,font=('Segoe UI',12),relief='flat',bd=6,bg='white',fg='#1D1B1E',insertbackground=RED); entry.pack(fill='x')
@@ -267,7 +267,7 @@ def launch(app):
             if not raw or not good: err.set('Enter a website address, for example example.com'); return
             result[0]=url; settings['last_url']=raw; win.destroy()
         bar=tk.Frame(body,bg='#FCF8F8'); bar.pack(fill='x')
-        for title,fn in [('Open website',ok),('Cancel',win.destroy)]:
+        for title,fn in [('Capture full page',ok),('Cancel',win.destroy)]:
             tk.Button(bar,text=title,command=fn,font=('Segoe UI Semibold',10),bg=RED if title!='Cancel' else '#F3ECED',fg='white' if title!='Cancel' else '#1D1B1E',activebackground='#B8121A' if title!='Cancel' else '#FDF0F0',activeforeground='white' if title!='Cancel' else '#1D1B1E',relief='flat',bd=0,padx=12,pady=8,cursor='hand2').pack(side='left',padx=(0,6),expand=True,fill='x')
         win.bind('<Return>',ok); win.bind('<Escape>',lambda e:win.destroy())
         win.update_idletasks(); win.geometry(f'+{(win.winfo_screenwidth()-win.winfo_width())//2}+{(win.winfo_screenheight()-win.winfo_height())//3}')
