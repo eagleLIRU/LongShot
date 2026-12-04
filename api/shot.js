@@ -11,11 +11,13 @@ const BUDGET_MS = 200_000;            // stop adding parts after this, well insi
 
 // One browser per server instance, one capture at a time: Vercel can run several requests in the
 // same instance, and parallel launches fail (ETXTBSY) or run out of memory.
+// Plain CPU drawing is much faster than emulated GPU for very tall screenshots; keep web security on.
+const ARGS = chromium.args.filter(a => !/gpu|angle|swiftshader|disable-web-security|insecure-content/.test(a)).concat('--disable-gpu');
 let browserPromise = null, queue = Promise.resolve();
 async function getBrowser() {
   const b = browserPromise && await browserPromise.catch(() => null);
   if (b && b.connected) return b;
-  browserPromise = (async () => puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true }))();
+  browserPromise = (async () => puppeteer.launch({ args: ARGS, executablePath: await chromium.executablePath(), headless: true }))();
   return browserPromise;
 }
 const serial = fn => { const run = queue.then(fn, fn); queue = run.catch(() => {}); return run; };
