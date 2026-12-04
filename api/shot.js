@@ -30,9 +30,11 @@ export default async function handler(req, res) {
   const url = await publicUrl(String(req.query.url || '').trim());
   if (!url) return res.status(400).json({ error: 'Enter a public website address, for example example.com' });
   const width = Math.min(1920, Math.max(360, parseInt(req.query.width, 10) || 1440));
-  let browser;
+  let browser; const t0 = Date.now(), ms = {};
+  const mark = k => { ms[k] = Date.now() - t0; };
   try {
     browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true, defaultViewport: { width, height: 900 } });
+    mark('launch');
     const page = await browser.newPage();
     // Block requests to private networks (redirects or page resources).
     await page.setRequestInterception(true);
@@ -42,12 +44,14 @@ export default async function handler(req, res) {
       if (/^(localhost|.*\.local|.*\.internal)$/i.test(host) || (net.isIP(host) && privateAddress(host))) r.abort(); else r.continue();
     });
     await page.goto(url.href, { waitUntil: 'networkidle2', timeout: 30_000 }).catch(e => { if (!/timeout/i.test(e.message)) throw e; });
+    mark('load');
     // Scroll through once so lazy images and sections load, then go back to the top.
     await page.evaluate(async max => {
       const h = () => Math.min(max, document.documentElement.scrollHeight);
       for (let y = 0; y < h(); y += innerHeight) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); }
       scrollTo(0, 0); await new Promise(r => setTimeout(r, 400));
     }, MAX_HEIGHT);
+    mark('scroll');
     const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
     const height = Math.min(MAX_HEIGHT, full);
     // Chromium repeats content past ~16,000 px in one screenshot, so capture 8,000 px parts;
@@ -56,15 +60,16 @@ export default async function handler(req, res) {
     // Pick the JPEG quality from the first part so the whole answer fits in one response.
     let quality = 80, first = await grab(quality, 0);
     const estimate = first.length * height / Math.min(8000, height);
-    if (estimate > MAX_BYTES) { quality = Math.max(30, Math.floor(80 * MAX_BYTES / estimate * 0.8)); first = await grab(quality, 0); }
+    if (estimate > MAX_BYTES * 0.9) { quality = Math.max(25, Math.floor(80 * MAX_BYTES / estimate * 0.6)); first = await grab(quality, 0); }
+    mark('first');
     const parts = [first];
-    for (let y = 8000; y < height; y += 8000) parts.push(await grab(quality, y));
+    for (let y = 8000; y < height; y += 8000) { parts.push(await grab(quality, y)); mark('part' + parts.length); }
     const bytes = parts.reduce((n, p) => n + p.length, 0);
     if (bytes > MAX_BYTES) return res.status(413).json({ error: 'This page is too long to send in one go. Use the LongShot app for it.' });
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ url: url.href, width, height, cut: full > height, parts });
+    res.status(200).json({ url: url.href, width, height, cut: full > height, ms, parts });
   } catch (e) {
-    res.status(502).json({ error: 'Could not capture this website: ' + String(e.message || e).split('\n')[0].slice(0, 160) });
+    res.status(502).json({ error: 'Could not capture this website: ' + String(e.message || e).split('\n')[0].slice(0, 160), ms });
   } finally {
     if (browser) await browser.close().catch(() => {});
   }
