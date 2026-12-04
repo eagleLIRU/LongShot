@@ -3,7 +3,7 @@ exactly as the floating button starts it; (2) the floating LongShot app before/a
 import ctypes, os, subprocess, sys, threading, time, json, pathlib, urllib.request
 from ctypes import wintypes
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-OUT = pathlib.Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
+OUT = pathlib.Path(sys.argv[1]).resolve(); OUT.mkdir(parents=True, exist_ok=True)
 u = ctypes.windll.user32
 try: ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception: pass
@@ -69,6 +69,21 @@ def drag(a, b):
     u.SetCursorPos(*a); time.sleep(.2); u.mouse_event(2, 0, 0, 0, 0); time.sleep(.2)
     for i in range(1, 11): u.SetCursorPos(a[0] + (b[0]-a[0])*i//10, a[1] + (b[1]-a[1])*i//10); time.sleep(.05)
     time.sleep(.2); u.mouse_event(4, 0, 0, 0, 0)
+def click(x, y):
+    u.SetCursorPos(x, y); time.sleep(.15); u.mouse_event(2, 0, 0, 0, 0); time.sleep(.08); u.mouse_event(4, 0, 0, 0, 0)
+def menu(pid, key_name):
+    """Use the floating button like a person: hover it, wait for the menu, click a row."""
+    import native
+    wins = [w for w in windows_of(pid) if w['cls'] == 'TkTopLevel' and w['visible']]
+    bub = [w for w in wins if w['rect'][2]-w['rect'][0] < 80]
+    if not bub: L('   MENU: bubble not visible!'); return False
+    r = bub[0]['rect']; u.SetCursorPos(r[0]+5, r[1]+5); time.sleep(.1); u.SetCursorPos((r[0]+r[2])//2, (r[1]+r[3])//2); time.sleep(1.2)
+    pan = [w for w in windows_of(pid) if w['cls'] == 'TkTopLevel' and w['visible'] and w['rect'][2]-w['rect'][0] >= 80]
+    if not pan: L('   MENU: panel did not open'); return False
+    pr = pan[0]['rect']; W, H, rows, close, hm = native.panel_layout(0.8)
+    ox = (pr[2]-pr[0]) - W if pr[0] > r[0] else 0
+    y0, y1 = [(a, b) for k, a, b in rows if k == key_name][0]
+    u.SetCursorPos(pr[0]+ox+W//2, pr[1]+(y0+y1)//2); time.sleep(.3); click(pr[0]+ox+W//2, pr[1]+(y0+y1)//2); return True
 def status():
     try: return json.loads(urllib.request.urlopen('http://127.0.0.1:2121/status', timeout=3).read())
     except Exception as e: return {'err': str(e)}
@@ -87,13 +102,14 @@ def app_case():
         for w in windows_of(proc.pid): L('     ', w)
         shot(f'app-{tag}')
     report('start')
-    hotkey(3)  # full screenshot
-    time.sleep(6); report('after-ctrl3')
+    menu(proc.pid, 'screen')  # full screenshot
+    time.sleep(6); report('after-screen')
+    hotkey(3); time.sleep(6); report('after-ctrl3-hotkey')
     key(0x1b); key(0x1b, True); time.sleep(1); report('after-esc-preview')
-    hotkey(2); time.sleep(1.5); drag((100, 150), (500, 450)); time.sleep(6); report('after-ctrl2-region')
+    menu(proc.pid, 'region'); time.sleep(1.5); drag((100, 150), (500, 450)); time.sleep(6); report('after-ctrl2-region')
     # Scrolling capture over Edge, automatic
     pe = edge((OUT.parent / 'pages' / 'plain.html').as_uri(), OUT.parent / 'prof-app')
-    hotkey(1); time.sleep(2); report('ctrl1-dialog')
+    menu(proc.pid, 'scroll'); time.sleep(2); report('ctrl1-dialog')
     key(0x0d); key(0x0d, True); time.sleep(1.5)  # Yes = automatic
     drag((60, 220), (900, 700))
     for i in range(60):
