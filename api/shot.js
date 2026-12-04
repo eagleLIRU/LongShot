@@ -45,25 +45,24 @@ export default async function handler(req, res) {
     // Scroll through once so lazy images and sections load, then go back to the top.
     await page.evaluate(async max => {
       const h = () => Math.min(max, document.documentElement.scrollHeight);
-      for (let y = 0; y < h(); y += innerHeight * 0.8) { scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); }
+      for (let y = 0; y < h(); y += innerHeight) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); }
       scrollTo(0, 0); await new Promise(r => setTimeout(r, 400));
     }, MAX_HEIGHT);
-    const height = await page.evaluate(max => Math.min(max, Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)), MAX_HEIGHT);
+    const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
+    const height = Math.min(MAX_HEIGHT, full);
     // Chromium repeats content past ~16,000 px in one screenshot, so capture 8,000 px parts;
     // the page joins them back into one image in the browser.
-    let parts = [], bytes = Infinity;
-    for (const quality of [82, 68, 52, 38]) {
-      parts = [];
-      for (let y = 0; y < height; y += 8000) {
-        const shot = await page.screenshot({ type: 'jpeg', quality, clip: { x: 0, y, width, height: Math.min(8000, height - y) }, captureBeyondViewport: true });
-        parts.push(Buffer.from(shot).toString('base64'));
-      }
-      bytes = parts.reduce((n, p) => n + p.length, 0);
-      if (bytes <= MAX_BYTES) break;
-    }
+    const grab = (quality, y) => page.screenshot({ type: 'jpeg', quality, clip: { x: 0, y, width, height: Math.min(8000, height - y) }, captureBeyondViewport: true, encoding: 'base64' });
+    // Pick the JPEG quality from the first part so the whole answer fits in one response.
+    let quality = 80, first = await grab(quality, 0);
+    const estimate = first.length * height / Math.min(8000, height);
+    if (estimate > MAX_BYTES) { quality = Math.max(30, Math.floor(80 * MAX_BYTES / estimate * 0.8)); first = await grab(quality, 0); }
+    const parts = [first];
+    for (let y = 8000; y < height; y += 8000) parts.push(await grab(quality, y));
+    const bytes = parts.reduce((n, p) => n + p.length, 0);
     if (bytes > MAX_BYTES) return res.status(413).json({ error: 'This page is too long to send in one go. Use the LongShot app for it.' });
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ url: url.href, width, height, parts });
+    res.status(200).json({ url: url.href, width, height, cut: full > height, parts });
   } catch (e) {
     res.status(502).json({ error: 'Could not capture this website: ' + String(e.message || e).split('\n')[0].slice(0, 160) });
   } finally {

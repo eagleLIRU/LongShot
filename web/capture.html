@@ -105,7 +105,7 @@ $('form').onsubmit=async e=>{
     const url=URL.createObjectURL(blob); $('shot').src=url; $('shot').alt='Full-page screenshot of '+name;
     $('save').href=url; $('save').download=name+'-longshot.png';
     $('size').textContent=`${j.width.toLocaleString()} × ${j.height.toLocaleString()} px`;
-    $('result').hidden=false; say('Done. Scroll inside the box to see the whole page.');
+    $('result').hidden=false; say(j.cut?'Done. This page is very long, so the first '+j.height.toLocaleString()+' px were captured. Use the LongShot app for the rest.':'Done. Scroll inside the box to see the whole page.');
   }catch(err){say(err.message,true)}
   finally{$('go').disabled=false; panel.classList.remove('busy')}
 };
