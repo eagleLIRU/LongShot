@@ -12,7 +12,7 @@ RED='#D71920'; ROOT=Path(__file__).resolve().parent
 KEY='#010203'; KEY_RGB=(1,2,3)
 PANEL_BG=(248,240,241); INK=(36,32,34); ICON=(178,22,30); CHIP=(236,229,230); DIVIDER=(226,215,217); HOVER=(240,226,228); TOGGLE_OFF=(214,207,209)
 PANEL_W=360; NOTCH=10; BUBBLE=48; PANEL_SCALE=0.8
-ROWS=[('scroll','Scrolling capture','Ctrl + 1'),('region','Draw capture area','Ctrl + 2'),('screen','Full screenshot','Ctrl + 3'),('web','Website capture','Ctrl + 4'),None,('dashboard','Open dashboard',None),None,('launch','Launch at sign-in','toggle'),('tray','Hide to system tray','toggle'),None,('exit','Exit LongShot',None)]
+ROWS=[('scroll','Full capture','Ctrl + 1'),('down','Capture downwards',None),('up','Capture upwards',None),('region','Draw capture area','Ctrl + 2'),('screen','Full screenshot','Ctrl + 3'),('web','Website capture','Ctrl + 4'),None,('dashboard','Open dashboard',None),None,('launch','Launch at sign-in','toggle'),('tray','Hide to system tray','toggle'),None,('exit','Exit LongShot',None)]
 
 def bounds(x1,y1,x2,y2):
     return (min(x1,x2),min(y1,y2),max(x1,x2),max(y1,y2))
@@ -35,6 +35,10 @@ def _icon(name,size,color=ICON,bg=PANEL_BG,width=1.7):
             d.line(P((x,y+dy*l),(x,y),(x+dx*l,y)),fill=color,width=w,joint='curve')
     if name=='scroll':
         d.line(P((12,3),(12,21)),fill=color,width=w); d.line(P((8,7),(12,3),(16,7)),fill=color,width=w,joint='curve'); d.line(P((8,17),(12,21),(16,17)),fill=color,width=w,joint='curve')
+    elif name in ('down','up'):
+        y0,y1,tip=(4,19,21) if name=='down' else (20,5,3)
+        d.line(P((12,y0),(12,y1)),fill=color,width=w); d.line(P((7.5,y1-4.5*(1 if name=='down' else -1)),(12,tip),(16.5,y1-4.5*(1 if name=='down' else -1))),fill=color,width=w,joint='curve')
+        d.line(P((4,20.5 if name=='down' else 3.5),(20,20.5 if name=='down' else 3.5)),fill=color,width=w)
     elif name=='region':
         for a,b in (((3,5),(21,5)),((3,19),(21,19)),((3,5),(3,19)),((21,5),(21,19))):
             n=3
@@ -228,6 +232,7 @@ def launch(app):
         if tray: tray.stop()
         root.destroy()
     scroll_finish=threading.Event(); scroll_running=False
+    DIRECTION={'scroll':'full','down':'down','up':'up'}
     def start(mode,region=None,url=None):
         nonlocal scroll_running
         nonlocal active,own_job
@@ -237,11 +242,11 @@ def launch(app):
                 active=False; show(); messagebox.showinfo('LongShot','A capture is already running.'); return
             app.stop.clear(); app.job.clear(); app.job.update(state='running',progress=0,message='Preparing')
         own_job=True
-        scroll_running=mode=='scroll'; scroll_finish.clear()
+        scroll_running=mode in ('scroll','down','up'); scroll_finish.clear()
         if mode=='web':
             try: tray.notify('Capturing the whole page. The screenshot opens here when it is ready.','LongShot')
             except Exception: pass
-        threading.Thread(target=app.run,args=({'mode':mode,'url':url,'region':region,'steps':1,'limit':300,'delay':0,'all_screens':True,'top':mode=='scroll','_finish':scroll_finish},),daemon=True).start()
+        threading.Thread(target=app.run,args=({'mode':'scroll' if mode in DIRECTION else mode,'url':url,'region':region,'steps':1,'limit':300,'delay':0,'all_screens':True,'direction':DIRECTION.get(mode,'full'),'_finish':scroll_finish},),daemon=True).start()
     def cancel():
         nonlocal selector,active
         if selector is not None:
@@ -288,12 +293,15 @@ def launch(app):
             except Exception: pass
             # Loads the site off-screen (no extra browser window) and captures it top to bottom; the button stays.
             active=True; start('web',url=url); return
-        if mode=='scroll':
+        if mode in ('scroll','down','up'):
             set_expanded(False); target=ui.get('target')
             if not target or not u.IsWindow(target):
                 messagebox.showinfo('LongShot','Click the page you want to capture first, then press the LongShot button again.',parent=root); return
-            if not messagebox.askyesno('LongShot','Capture this full page?\n\nLongShot scrolls it from the top to the very bottom by itself.\nEsc stops early.',parent=root): return
-            active=True; hide(); root.after(250,lambda:start('scroll',page_area(target))); return
+            question={'scroll':'Capture this full page?\n\nLongShot scrolls it from the top to the very bottom by itself.',
+                      'down':'Capture downwards?\n\nLongShot starts at the current view and scrolls down to the bottom by itself.',
+                      'up':'Capture upwards?\n\nLongShot starts at the current view and scrolls up to the top by itself.'}[mode]
+            if not messagebox.askyesno('LongShot',question+'\nEsc stops early.',parent=root): return
+            active=True; hide(); root.after(250,lambda:start(mode,page_area(target))); return
         active=True; set_expanded(False); hide(); root.after(250,lambda: select(mode) if mode!='screen' else start(mode))
     def select(mode):
         nonlocal selector
@@ -367,7 +375,7 @@ def launch(app):
         ui['tray']=True; paint(); root.after(180,hide)
     def act(e):
         h=hit(e.x,e.y)
-        {'scroll':lambda:choose('scroll'),'region':lambda:choose('region'),'screen':lambda:choose('screen'),'web':lambda:choose('web'),
+        {'scroll':lambda:choose('scroll'),'down':lambda:choose('down'),'up':lambda:choose('up'),'region':lambda:choose('region'),'screen':lambda:choose('screen'),'web':lambda:choose('web'),
          'dashboard':lambda:webbrowser.open('http://127.0.0.1:2121'),'launch':toggle_launch,'tray':to_tray,
          'exit':quit_all,'close':lambda:set_expanded(False),'update':start_update}.get(h,lambda:None)()
     def set_badge(on):
@@ -443,7 +451,7 @@ def launch(app):
     bub.bind('<Enter>',enter); bub.bind('<Leave>',leave_bubble)
     root.geometry(f"{B}x{B}{int(settings.get('x',root.winfo_screenwidth()-B-24)):+d}{int(settings.get('y',120)):+d}")
     icon=make_bubble(64).convert('RGBA'); icon.putdata([(0,0,0,0) if p[:3]==KEY_RGB else p for p in icon.getdata()])
-    tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Scrolling capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Website capture',lambda:commands.put(lambda:choose('web'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
+    tray=pystray.Icon('LongShot',icon,'LongShot',pystray.Menu(pystray.MenuItem('Show LongShot',lambda:commands.put(show),default=True),pystray.MenuItem('Full capture',lambda:commands.put(lambda:choose('scroll'))),pystray.MenuItem('Capture downwards',lambda:commands.put(lambda:choose('down'))),pystray.MenuItem('Capture upwards',lambda:commands.put(lambda:choose('up'))),pystray.MenuItem('Draw area',lambda:commands.put(lambda:choose('region'))),pystray.MenuItem('Full screenshot',lambda:commands.put(lambda:choose('screen'))),pystray.MenuItem('Website capture',lambda:commands.put(lambda:choose('web'))),pystray.MenuItem('Exit',lambda:commands.put(quit_all))))
     threading.Thread(target=tray.run,daemon=True).start()
     if getattr(sys,'frozen',False): threading.Thread(target=checker,daemon=True).start()
     failed=[str(i) for i in (1,2,3,4) if not u.RegisterHotKey(None,i,0x4002,ord(str(i)))]

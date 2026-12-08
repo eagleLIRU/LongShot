@@ -40,6 +40,25 @@ async function publicUrl(raw) {
   return url;
 }
 
+// Runs inside the page: waits until scroll reveals, fades, transitions and images have finished (up to maxMs).
+// Infinite animations (spinners) are ignored so they cannot hold the wait open.
+const SETTLE = `async (maxMs) => {
+  const t0 = performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (document.fonts) { try { await Promise.race([document.fonts.ready, sleep(1500)]); } catch (e) {} }
+  let quietSince = null;
+  while (performance.now() - t0 < maxMs) {
+    const running = document.getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity);
+    const loading = [...document.images].some(i => !i.complete && i.currentSrc);
+    if (!running && !loading) { if (quietSince === null) quietSince = performance.now(); if (performance.now() - quietSince >= 250) return true; }
+    else quietSince = null;
+    await sleep(50);
+  }
+  return false;
+}`;
+const pageHeight = page => page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
+const settle = (page, ms = 1000) => page.evaluate(`(${SETTLE})(${ms})`).catch(() => false);
+const scrollTo = (page, y) => page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), y);
+
 export default function handler(req, res) { return serial(() => capture(req, res)); }
 
 async function capture(req, res) {
@@ -62,22 +81,28 @@ async function capture(req, res) {
     });
     await page.goto(url.href, { waitUntil: 'networkidle2', timeout: 30_000 }).catch(e => { if (!/timeout/i.test(e.message)) throw e; });
     mark('load');
-    // Scroll through once so lazy images and sections load, then go back to the top.
-    await page.evaluate(async max => {
-      const h = () => Math.min(max, document.documentElement.scrollHeight);
-      for (let y = 0; y < h(); y += innerHeight) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); }
-      scrollTo(0, 0); await new Promise(r => setTimeout(r, 400));
-    }, MAX_HEIGHT);
+    // Walk the whole page once so lazy images and scroll reveals load. Each step waits until the page
+    // settles, and the bottom is re-measured every time: content that appears late extends the walk.
+    let y = 0;
+    for (let guard = 0; guard < 2000; guard++) {
+      await scrollTo(page, y); await settle(page, 1200);
+      const total = await pageHeight(page);
+      if (y + page.viewport().height >= Math.min(MAX_HEIGHT, total)) {
+        await new Promise(r => setTimeout(r, 400)); await settle(page, 1200);
+        if (await pageHeight(page) === total) break;
+      }
+      y += Math.floor(page.viewport().height * 0.8);
+    }
+    await scrollTo(page, 0); await settle(page, 2000); await new Promise(r => setTimeout(r, 200));
     mark('scroll');
-    const full = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0));
+    const full = await pageHeight(page);
     const height = Math.min(MAX_HEIGHT, full);
     // Capture the page in viewport-sized steps (fast: no relayout of the whole page per shot).
     // Fixed and sticky bars are shown once, in the first step, then hidden so they don't repeat.
     const STEP = 2000;
     await page.setViewport({ width, height: Math.min(STEP, height) });
     const grab = async (quality, y) => {
-      await page.evaluate(y => scrollTo(0, y), y);
-      await new Promise(r => setTimeout(r, 60));
+      await scrollTo(page, y); await settle(page, 1200);
       const h = Math.min(STEP, height - y);
       return page.screenshot({ type: 'jpeg', quality, clip: { x: 0, y, width, height: h }, captureBeyondViewport: false, encoding: 'base64' });  // clip is in page coordinates
     };

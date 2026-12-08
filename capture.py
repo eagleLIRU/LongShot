@@ -61,6 +61,28 @@ def check_browser():
         browser=launch_browser(p)
         browser.close()
 
+# Waits until scroll reveals, fades, transitions and images have finished, up to maxMs.
+# Infinite animations (spinners) are ignored so they cannot hold the wait open.
+SETTLE_JS='''async (maxMs) => {
+  const t0 = performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (document.fonts) { try { await Promise.race([document.fonts.ready, sleep(1500)]); } catch (e) {} }
+  let quietSince = null;
+  while (performance.now() - t0 < maxMs) {
+    const running = document.getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity);
+    const loading = [...document.images].some(i => !i.complete && i.currentSrc);
+    if (!running && !loading) { if (quietSince === null) quietSince = performance.now(); if (performance.now() - quietSince >= 250) return true; }
+    else quietSince = null;
+    await sleep(50);
+  }
+  return false;
+}'''
+PAGE_H='() => [scrollY+innerHeight, Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)]'
+STEP_JS='(y) => window.scrollTo({top: y, behavior: "instant"})'
+
+def settle(page,max_ms=1500):
+    try: return page.evaluate(SETTLE_JS,max_ms)
+    except Exception: return False
+
 def browser_capture(url,path,progress,stop,width=1440,height=900):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
@@ -70,12 +92,18 @@ def browser_capture(url,path,progress,stop,width=1440,height=900):
             progress('Opening page',15); page.goto(url,wait_until='domcontentloaded',timeout=45000)
             page.evaluate('document.fonts.ready'); page.wait_for_timeout(700)
             progress('Loading content while scrolling',35)
-            for i in range(200):
+            # Scroll step by step, let each step settle, and only stop at the real bottom: a page that
+            # keeps growing (infinite feeds, late sections) is followed until its height stops changing.
+            for i in range(5000):
                 if stop.is_set(): raise RuntimeError('Cancelled')
-                done=page.evaluate('''() => { window.scrollBy(0, Math.max(300, innerHeight*.8)); return scrollY+innerHeight >= document.documentElement.scrollHeight-2 }''')
-                page.wait_for_timeout(130)
-                if done: break
-            page.evaluate('window.scrollTo(0,0)'); page.wait_for_timeout(350)
+                page.evaluate('(d) => window.scrollTo({top: scrollY + d, behavior: "instant"})', max(300,int(height*.8)))
+                settle(page,1200)
+                at,total=page.evaluate(PAGE_H)
+                if at>=total-2:
+                    page.wait_for_timeout(400); settle(page,1500)
+                    at2,total2=page.evaluate(PAGE_H)
+                    if at2>=total2-2 and total2==total: break
+            page.evaluate(STEP_JS,0); settle(page,2000); page.wait_for_timeout(200)
             if stop.is_set(): raise RuntimeError('Cancelled')
             progress('Capturing original pixels',80); page.screenshot(path=str(path),full_page=True,animations='disabled',timeout=60000)
         finally: browser.close()
@@ -166,9 +194,9 @@ document.addEventListener('DOMContentLoaded', attach); attach(); setInterval(att
 def _load_range(page,stop,start,end):
     """Scroll through [start,end) so lazy-loaded images and sections render before the capture."""
     y=start
-    for _ in range(300):
+    for _ in range(5000):
         if stop.is_set(): raise RuntimeError('Cancelled')
-        page.evaluate('y=>window.scrollTo(0,y)',y); page.wait_for_timeout(120)
+        page.evaluate(STEP_JS,y); settle(page,1200)
         view=page.evaluate('innerHeight')
         if y+view>=min(end,page.evaluate('document.documentElement.scrollHeight')): break
         y+=max(300,int(view*.8))
@@ -203,13 +231,13 @@ def web_session(url,path,progress,stop,headless=False,on_page=None):
                 page.screenshot(path=str(path))
             elif mode=='full':
                 progress('Loading the whole page',40); _load_range(page,stop,0,10**9)
-                page.evaluate('window.scrollTo(0,0)'); page.wait_for_timeout(350)
+                page.evaluate(STEP_JS,0); settle(page,2000); page.wait_for_timeout(200)
                 progress('Capturing full page',80); page.screenshot(path=str(path),full_page=True,timeout=90000)
             elif mode=='area':
                 clip={k:float(data[k]) for k in ('x','y','width','height')}
                 if clip['width']<1 or clip['height']<1: raise ValueError('The selected area is empty.')
                 progress('Loading the selected area',40); _load_range(page,stop,int(clip['y']),int(clip['y']+clip['height']))
-                page.wait_for_timeout(250); progress('Capturing selected area',80)
+                settle(page,1500); progress('Capturing selected area',80)
                 page.screenshot(path=str(path),full_page=True,clip=clip,timeout=90000)
             else: raise ValueError('Unknown capture choice.')
         finally:
@@ -223,7 +251,7 @@ def wheel_scroll(amount,pg):
         ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
     else: pg.scroll(round(amount/120))
 
-def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None,top=False):
+def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None,top=False,direction=None):
     if os.name == "nt":
         import ctypes
         try: ctypes.windll.user32.SetProcessDPIAware()
@@ -241,7 +269,8 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
     if mode!='scroll': first.save(path); return
     if not box: raise ValueError('Enter a capture region for scrolling mode.')
     pg.moveTo((box[0]+box[2])//2,(box[1]+box[3])//2)
-    if top:
+    direction=direction or ('full' if top else 'down')
+    if direction=='full':
         # Whole page: start at the very top, so the shot runs from the top to the footer.
         progress('Going to the top of the page',6)
         for _ in range(40):
@@ -258,15 +287,18 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
     frames=[first]
     from scroll_session import capture_scroll
     wheel=max(1,steps)*120
-    def scroll(amount): wheel_scroll(amount,pg)
+    up=direction=='up'
+    # capture_scroll asks for "scroll down" with a negative amount; upward capture flips it.
+    def scroll(amount): wheel_scroll(-amount if up else amount,pg)
     def stable_grab():
-        previous=grab()
-        for _ in range(12):
-            if stop.wait(.15): return previous
+        # Wait until the screen stops changing (scroll reveals, fades, lazy images), up to about 4 s.
+        previous=grab(); started=time.monotonic()
+        while time.monotonic()-started<4.0:
+            if stop.wait(.2): return previous
             current=grab()
             try: settled=join_frames(previous,current)==0  # ignores spinners, carets and other small motion
             except ValueError: settled=False
-            if settled: return current
+            if settled and time.monotonic()-started>=.5: return current
             previous=current
         return previous
-    return capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path, progress, stop, preview, join_frames, stitch, manual, finish, pause)
+    return capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path, progress, stop, preview, join_frames, stitch, manual, finish, pause, reverse=up)
