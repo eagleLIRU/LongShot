@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from PIL import Image
 from capture import browser_capture,desktop_capture,web_session
 ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
-VERSION='1.3.1'
+VERSION='1.4.0'
 lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
 def run(data):
     LIVE.unlink(missing_ok=True)
@@ -30,7 +30,7 @@ def run(data):
         else:
             region=data.get('region') or None
             if region and (len(region)!=4 or region[2]<=region[0] or region[3]<=region[1]): raise ValueError('Invalid capture region.')
-            partial=desktop_capture(mode,p,progress,stop,region,max(1,min(10,int(data.get('steps',2)))),max(1,min(150,int(data.get('limit',40)))),delay=int(data.get('delay',5)),all_screens=bool(data.get('all_screens',False)),preview=preview,manual=bool(data.get('manual',False)),finish=data.get('_finish') if isinstance(data.get('_finish'),threading.Event) else None,pause=data.get('_pause') if isinstance(data.get('_pause'),threading.Event) else None,top=bool(data.get('top',False)))
+            partial=desktop_capture(mode,p,progress,stop,region,max(1,min(10,int(data.get('steps',2)))),max(1,min(150,int(data.get('limit',40)))),delay=int(data.get('delay',5)),all_screens=bool(data.get('all_screens',False)),preview=preview,manual=bool(data.get('manual',False)),finish=data.get('_finish') if isinstance(data.get('_finish'),threading.Event) else None,pause=data.get('_pause') if isinstance(data.get('_pause'),threading.Event) else None,top=bool(data.get('top',False)),direction=data.get('direction') if data.get('direction') in ('full','down','up') else None)
         with Image.open(p) as im: w,h=im.size
         job.update(state='done',message=partial or 'Capture complete',partial=bool(partial),progress=100,file=p.name,width=w,height=h)
     except Exception as e:

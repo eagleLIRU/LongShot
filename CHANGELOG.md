@@ -2,6 +2,12 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.4.0
+
+Three capture directions in the floating menu, tray and stitched top to bottom: Full capture (top of the page to the footer, Ctrl + 1), Capture downwards (from the current view to the bottom) and Capture upwards (from the current view to the top).
+
+Dynamic pages are captured in full: each scroll step waits for scroll reveals, fades, transitions and lazy images to finish, instead of a fixed short delay. Sections that were blank in long website captures now render. Pages that keep growing while you scroll are followed until their height stops changing. Long-screenshot scrolling no longer stops early when content loads late; it confirms the end over several longer waits first.
+
 ## 1.3.1
 
 Long screenshots now go all the way down. Click the page you want, press the LongShot button (or Ctrl + 1) and answer "Capture this full page?": LongShot jumps to the top and scrolls to the footer by itself. It no longer gives up on pages with a sticky header, a spinner or other moving bits (before, it scrolled once, scrolled back a little and then waited silently with the button hidden). It also scrolls about half the page height per step instead of one wheel notch and stays fast on long pages. Manual scrolling and F8 pause are gone; F9 finishes early and Esc stops.

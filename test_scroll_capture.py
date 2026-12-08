@@ -28,13 +28,13 @@ class Screen:
 
 @pytest.fixture
 def run(monkeypatch,tmp_path):
-    def go(screen,steps=2,limit=60,stop=None):
+    def go(screen,steps=2,limit=60,stop=None,direction=None):
         import PIL.ImageGrab
         monkeypatch.setitem(sys.modules,'pyautogui',types.SimpleNamespace(scroll=lambda n:None,moveTo=lambda *a:None))
         monkeypatch.setattr(PIL.ImageGrab,'grab',screen.grab)
         monkeypatch.setattr(capture,'wheel_scroll',lambda amount,pg:screen.scroll_by(amount))
         out=tmp_path/'shot.png'
-        msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,limit,delay=0)
+        msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,limit,delay=0,direction=direction)
         return msg,Image.open(out)
     return go
 
@@ -66,3 +66,17 @@ def test_cancel_keeps_partial(run):
     screen.grab=grab_then_stop
     msg,img=run(screen,stop=stop)
     assert msg=='Stopped early' and 300<=img.height<4000
+
+def test_upward_capture_stitches_top_to_bottom(run):
+    # Start in the middle of the page and capture up to the top: output is rows 0..start+view, in order.
+    src=page(1800); screen=Screen(src); screen.y=900
+    msg,img=run(screen,steps=2,limit=60,direction='up')
+    assert msg is None
+    expect=np.asarray(src)[:900+screen.view]
+    assert np.array_equal(np.asarray(img),expect)
+
+def test_downward_capture_starts_at_current_viewport(run):
+    src=page(1800); screen=Screen(src); screen.y=600
+    msg,img=run(screen,steps=2,limit=60,direction='down')
+    assert msg is None
+    assert np.array_equal(np.asarray(img),np.asarray(src)[600:])
