@@ -88,9 +88,11 @@ def make_bubble(d,badge=False,glow=False):
         bd.ellipse((cx-r-2,cy-r-2,cx+r+2,cy+r+2),fill=(255,255,255)); bd.ellipse((cx-r,cy-r,cx+r,cy+r),fill=(34,149,106))
     return out
 
+DOWNLOAD={'pct':None}  # live download percentage of the update installer (None when not downloading)
 def rows_for(update=None):
     if not update: return ROWS
-    return [('update','Update to '+update if update.startswith('v') else update,'New'),None]+ROWS
+    chip='New' if DOWNLOAD['pct'] is None else f"{DOWNLOAD['pct']}%"
+    return [('update','Update to '+update if update.startswith('v') else update,chip),None]+ROWS
 
 RELEASES_API='https://api.github.com/repos/eagleLIRU/LongShot/releases/latest'
 def _ver(text):
@@ -156,6 +158,14 @@ def make_panel(s,hover=None,launch=False,tray=False,notch_side='left',notch_y=No
             tw=int(fchip.getlength(r[2])); cw=tw+int(26*s); ch=int(30*s); x1=W-pad; x0=x1-cw
             d.rounded_rectangle(((ox//k+x0)*k,(cy-ch//2)*k,(ox//k+x1)*k,(cy+ch//2)*k),radius=int(8*s)*k,fill=RED_RGB if key=='update' else CHIP)
             chip_specs.append((r[2],ox//k+x0+int(13*s),cy,(255,255,255) if key=='update' else INK))
+    if update and DOWNLOAD['pct'] is not None:
+        # Thin progress line under the update row, filled to the live download percentage.
+        for key,y0,y1 in rows:
+            if key!='update': continue
+            by=(y1-int(9*s))*k; bh=max(k,int(3*s*k)); x0=ox+pad*k; full_w=(W-2*pad)*k
+            d.rounded_rectangle((x0,by,x0+full_w,by+bh),radius=bh//2,fill=DIVIDER)
+            fw=max(bh,int(full_w*DOWNLOAD['pct']/100))
+            d.rounded_rectangle((x0,by,x0+fw,by+bh),radius=bh//2,fill=RED_RGB)
     im=full.resize((W+n,H),Image.LANCZOS)
     shape=mask.resize((W+n,H),Image.LANCZOS).point(lambda v:255 if v>=128 else 0)
     out=Image.new('RGB',(W+n,H),KEY_RGB); out.paste(im,(0,0),shape); im=out
@@ -405,14 +415,22 @@ def launch(app):
             try:
                 path=Path(tempfile.gettempdir())/('LongShot-Setup-'+ui_tag+'.exe')
                 req=urllib.request.Request(ui['update_url'],headers={'User-Agent':'LongShot-updater'})
+                DOWNLOAD['pct']=0; commands.put(paint)
                 with urllib.request.urlopen(req,timeout=60) as r, open(path,'wb') as f:
-                    while chunk:=r.read(1<<20): f.write(chunk)
+                    total=int(r.headers.get('Content-Length') or 0); got=0; shown=-1
+                    while chunk:=r.read(1<<18):
+                        f.write(chunk); got+=len(chunk)
+                        if total:
+                            pct=min(100,got*100//total)
+                            if pct!=shown: shown=pct; DOWNLOAD['pct']=pct; commands.put(paint)
+                DOWNLOAD['pct']=None
                 def install():
                     if app.job['state']=='running': root.after(2000,install); return
                     subprocess.Popen([str(path),'/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/UPDATE=1'],close_fds=True)
                     quit_all()
                 commands.put(install)
             except Exception as e:
+                DOWNLOAD['pct']=None
                 def failed(msg=str(e)):
                     ui.update(busy=False,update=ui_tag); paint(); messagebox.showerror('LongShot','Update download failed: '+msg,parent=root)
                 commands.put(failed)

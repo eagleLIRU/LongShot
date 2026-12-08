@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from PIL import Image
 from capture import browser_capture,desktop_capture,web_session
 ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
-VERSION='1.4.0'
+VERSION='1.4.1'
 lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
 def run(data):
     LIVE.unlink(missing_ok=True)
