@@ -2,6 +2,10 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.4.1
+
+The update download shows its progress live: the update row fills a thin line and shows the percentage while the installer downloads.
+
 ## 1.4.0
 
 Three capture directions in the floating menu, tray and stitched top to bottom: Full capture (top of the page to the footer, Ctrl + 1), Capture downwards (from the current view to the bottom) and Capture upwards (from the current view to the top).
