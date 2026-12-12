@@ -258,6 +258,12 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
         except Exception: pass
     import pyautogui as pg
     from PIL import ImageGrab
+    if preview:
+        # The live preview is a convenience: a failure there must never end the capture.
+        raw_preview=preview
+        def preview(im):
+            try: raw_preview(im)
+            except Exception: pass
     for i in range(delay,0,-1):
         if stop.is_set(): raise RuntimeError('Cancelled')
         progress(f'Switch to target window • {i}s',5); time.sleep(1)

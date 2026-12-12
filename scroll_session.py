@@ -34,7 +34,8 @@ def capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path,
                 shown[0] = time.monotonic()
                 image = view(frames, deltas)
                 image.thumbnail((720,16000))
-                preview(image)
+                try: preview(image)
+                except Exception: pass  # a preview problem must never end the capture
         return delta
     while attempts < limit:
         if stop.is_set():

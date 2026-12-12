@@ -2,6 +2,12 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.4.2
+
+Reliability: a problem with the live preview no longer ends a capture (the preview is written to a unique file and retried while busy, and skipped with a log entry if it still fails). Copying to the clipboard retries while another program holds it. Failed captures are written to longshot.log in the LongShot data folder.
+
+Recent captures have a Delete button; it asks first and removes only that PNG from the Screenshots folder.
+
 ## 1.4.1
 
 The update download shows its progress live: the update row fills a thin line and shows the percentage while the installer downloads.
