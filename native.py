@@ -206,7 +206,12 @@ def copy_image_to_clipboard(path):
     import io, win32clipboard
     with Image.open(path) as image:
         buf=io.BytesIO(); image.convert('RGB').save(buf,'BMP'); data=buf.getvalue()[14:]
-    win32clipboard.OpenClipboard()
+    # Another program may hold the clipboard for a moment; retry instead of failing the copy.
+    for attempt in range(20):
+        try: win32clipboard.OpenClipboard(); break
+        except Exception:
+            if attempt==19: raise
+            time.sleep(0.05)
     try:
         win32clipboard.EmptyClipboard(); win32clipboard.SetClipboardData(win32clipboard.CF_DIB,data)
     finally: win32clipboard.CloseClipboard()

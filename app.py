@@ -5,8 +5,34 @@ from urllib.parse import urlsplit
 from PIL import Image
 from capture import browser_capture,desktop_capture,web_session
 ROOT=Path(__file__).parent; DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'LongShot' if getattr(__import__('sys'),'frozen',False) else ROOT; DATA.mkdir(parents=True,exist_ok=True); OUT=DATA/'Screenshots'; OUT.mkdir(exist_ok=True); LIVE=DATA/'live-preview.png'
-VERSION='1.4.1'
+VERSION='1.4.2'
 lock=threading.Lock(); job={'state':'idle','message':'Ready to capture','progress':0}; stop=threading.Event()
+LOG=DATA/'longshot.log'
+def log(message):
+    """Diagnostic log for failed captures and skipped previews (kept small: the file restarts past 1 MB)."""
+    try:
+        if LOG.exists() and LOG.stat().st_size>1_000_000: LOG.unlink()
+        with open(LOG,'a',encoding='utf-8') as f: f.write(time.strftime('%Y-%m-%d %H:%M:%S ')+message+'\n')
+    except Exception: pass
+def write_live_preview(im,target=None):
+    """Write the live preview without ever failing the capture. Windows can refuse os.replace while the
+    preview is being read, so use a unique temp file and retry briefly. Returns True when written."""
+    target=target or LIVE
+    tmp=target.with_name(f'{target.stem}-{uuid.uuid4().hex[:8]}.tmp')
+    try:
+        im.save(tmp,format='PNG')
+        for attempt in range(10):
+            try:
+                os.replace(tmp,target); return True
+            except PermissionError:
+                time.sleep(0.03*(attempt+1))
+        log('Live preview skipped: file was busy')
+    except Exception as e:
+        log('Live preview skipped: '+repr(e))
+    finally:
+        try: tmp.unlink(missing_ok=True)
+        except Exception: pass
+    return False
 def run(data):
     LIVE.unlink(missing_ok=True)
     label=data.get('mode','capture')
@@ -18,7 +44,7 @@ def run(data):
     p=OUT/(label+'-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:5]+'.png')
     def progress(msg,n): job.update(message=msg,progress=n)
     def preview(im):
-        tmp=LIVE.with_suffix('.tmp'); im.save(tmp,format='PNG'); os.replace(tmp,LIVE); job['preview']=time.time_ns()
+        if write_live_preview(im): job['preview']=time.time_ns()
     partial=None
     try:
         mode=data['mode']; progress('Preparing capture',2)
@@ -34,7 +60,14 @@ def run(data):
         with Image.open(p) as im: w,h=im.size
         job.update(state='done',message=partial or 'Capture complete',partial=bool(partial),progress=100,file=p.name,width=w,height=h)
     except Exception as e:
+        import traceback; log(f'{label} failed: '+traceback.format_exc())
         p.unlink(missing_ok=True); job.update(state='cancelled' if stop.is_set() else 'error',message='Capture cancelled' if stop.is_set() else str(e),progress=0)
+def delete_capture(name):
+    """Delete one saved capture from the Screenshots folder. Only plain PNG names inside that folder are accepted."""
+    if not re.fullmatch(r'[\w.-]+\.png',str(name)): return False
+    p=(OUT/str(name)).resolve()
+    if p.parent!=OUT.resolve() or not p.is_file(): return False
+    p.unlink(); return True
 class Handler(BaseHTTPRequestHandler):
     def send(self,data,typ='application/json',code=200,extra=None):
         self.send_response(code); self.send_header('Content-Type',typ); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Cross-Origin-Resource-Policy','same-origin');
@@ -61,6 +94,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host') not in ('127.0.0.1:2121','localhost:2121'): return self.j({'error':'Local host required'},403)
         if self.headers.get('Origin') not in ('http://127.0.0.1:2121','http://localhost:2121'): return self.j({'error':'Local origin required'},403)
         if self.path=='/cancel': stop.set(); return self.j({'ok':True})
+        if self.path=='/delete':
+            try:
+                n=int(self.headers.get('Content-Length',0)); assert 0<n<1000
+                if delete_capture(json.loads(self.rfile.read(n)).get('file')): return self.j({'ok':True})
+            except Exception: pass
+            return self.j({'error':'Could not delete this capture'},400)
         if self.path!='/capture': return self.j({'error':'Not found'},404)
         try:
             n=int(self.headers.get('Content-Length',0)); assert 0<n<10000
