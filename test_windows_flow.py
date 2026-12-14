@@ -6,9 +6,9 @@ pytestmark=pytest.mark.skipif(os.name!='nt',reason='Windows desktop only')
 
 def test_screen_and_region_capture(tmp_path):
     import capture
-    capture.desktop_capture('screen',tmp_path/'s.png',lambda *a:None,threading.Event(),None,1,1,delay=0)
+    capture.desktop_capture('screen',tmp_path/'s.png',lambda *a:None,threading.Event(),None,1,delay=0)
     w,h=Image.open(tmp_path/'s.png').size; assert w>=800 and h>=600
-    capture.desktop_capture('region',tmp_path/'r.png',lambda *a:None,threading.Event(),(10,20,310,220),1,1,delay=0)
+    capture.desktop_capture('region',tmp_path/'r.png',lambda *a:None,threading.Event(),(10,20,310,220),1,delay=0)
     assert Image.open(tmp_path/'r.png').size==(300,200)
 
 def test_scrolling_capture_of_live_window(tmp_path):
@@ -23,7 +23,7 @@ def test_scrolling_capture_of_live_window(tmp_path):
     root.update(); root.focus_force(); root.update(); time.sleep(.5); root.update()
     x,y=root.winfo_rootx(),root.winfo_rooty(); result={}
     def work():
-        try: result['msg']=capture.desktop_capture('scroll',tmp_path/'scroll.png',lambda *a:None,threading.Event(),(x,y,x+400,y+300),2,60,delay=0)
+        try: result['msg']=capture.desktop_capture('scroll',tmp_path/'scroll.png',lambda *a:None,threading.Event(),(x,y,x+400,y+300),2,delay=0)
         except Exception as e: result['error']=e
     t=threading.Thread(target=work); t.start()
     while t.is_alive(): root.update(); time.sleep(.01)
@@ -64,7 +64,7 @@ def test_full_page_scroll_in_real_edge(tmp_path):
         u.SetCursorPos((area[0]+area[2])//2,(area[1]+area[3])//2)
         import capture
         out=tmp_path/'full.png'
-        msg=capture.desktop_capture('scroll',out,lambda *a:None,threading.Event(),area,1,300,delay=0,top=True)
+        msg=capture.desktop_capture('scroll',out,lambda *a:None,threading.Event(),area,1,delay=0,top=True)
         img=np.asarray(Image.open(out).convert('RGB'))
         assert msg is None, msg
         assert img.shape[0]>5*(area[3]-area[1]), img.shape

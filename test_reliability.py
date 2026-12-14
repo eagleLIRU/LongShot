@@ -37,7 +37,7 @@ def test_failing_preview_does_not_end_scroll_capture(tmp_path, monkeypatch):
     monkeypatch.setattr(capture,'wheel_scroll',lambda amount,pg:scroll_by(amount))
     def broken_preview(im): raise OSError('preview disk problem')
     out=tmp_path/'shot.png'
-    msg=capture.desktop_capture('scroll',out,lambda *a:None,threading.Event(),(0,0,160,300),2,60,delay=0,preview=broken_preview)
+    msg=capture.desktop_capture('scroll',out,lambda *a:None,threading.Event(),(0,0,160,300),2,delay=0,preview=broken_preview)
     assert msg is None
     assert np.array_equal(np.asarray(Image.open(out)),np.asarray(src)[:Image.open(out).height])
 
