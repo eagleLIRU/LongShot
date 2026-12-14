@@ -2,6 +2,13 @@
 
 Latest release first. Notes from earlier source packages follow in their original order.
 
+## 1.4.3
+
+Capture engine:
+- Desktop scrolling has no step-count limit any more. A capture ends when the page has really stopped (checked again after longer waits, so a slow render is not taken for the end), when you finish or stop it, or after a 20-minute safety limit that is reported as a partial capture.
+- Scrolling keeps only the first and latest full viewports plus the new strip from each step, instead of every full viewport. Output pixels are unchanged; peak memory is lower on long pages.
+- The website capture stops its lazy-load pass after 120 seconds so it always answers, and reports a capture as cut when that happens.
+
 ## 1.4.2
 
 Reliability: a problem with the live preview no longer ends a capture (the preview is written to a unique file and retried while busy, and skipped with a log entry if it still fails). Copying to the clipboard retries while another program holds it. Failed captures are written to longshot.log in the LongShot data folder.

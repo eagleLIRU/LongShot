@@ -28,13 +28,13 @@ class Screen:
 
 @pytest.fixture
 def run(monkeypatch,tmp_path):
-    def go(screen,steps=2,limit=60,stop=None,direction=None):
+    def go(screen,steps=2,stop=None,direction=None):
         import PIL.ImageGrab
         monkeypatch.setitem(sys.modules,'pyautogui',types.SimpleNamespace(scroll=lambda n:None,moveTo=lambda *a:None))
         monkeypatch.setattr(PIL.ImageGrab,'grab',screen.grab)
         monkeypatch.setattr(capture,'wheel_scroll',lambda amount,pg:screen.scroll_by(amount))
         out=tmp_path/'shot.png'
-        msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,limit,delay=0,direction=direction)
+        msg=capture.desktop_capture('scroll',out,lambda *a:None,stop or threading.Event(),(0,0,screen.img.width,screen.view),steps,delay=0,direction=direction)
         return msg,Image.open(out)
     return go
 
@@ -53,9 +53,27 @@ def test_unmatchable_content_keeps_verified_part(run):
     assert img.width==src.width and 300<=img.height<src.height
     assert np.array_equal(np.asarray(img),np.asarray(src.crop((0,0,src.width,img.height))))
 
-def test_limit_reached_is_labelled(run):
-    msg,img=run(Screen(page(4000)),limit=3)
-    assert msg and 'limit' in msg
+def test_long_page_has_no_step_limit(run):
+    src=page(6000); msg,img=run(Screen(src),steps=2)
+    assert msg is None and img.size==src.size and np.array_equal(np.asarray(img),np.asarray(src))
+
+class LagScreen(Screen):
+    """Rendering delay: after each scroll the new content appears only after a few grabs."""
+    def __init__(self,img,lag=4,**kw):
+        super().__init__(img,**kw); self.lag=lag; self.pending=0; self.seen=0
+    def scroll_by(self,amount):
+        super().scroll_by(amount); self.pending=self.lag
+    def grab(self,bbox=None,all_screens=False):
+        self.t+=1
+        if self.pending>0:
+            self.pending-=1
+        else:
+            self.seen=self.y
+        return self.img.crop((0,self.seen,self.img.width,self.seen+self.view))
+
+def test_slow_render_is_not_mistaken_for_end(run):
+    src=page(2400); msg,img=run(LagScreen(src,lag=3))
+    assert msg is None and np.array_equal(np.asarray(img),np.asarray(src))
 
 def test_cancel_keeps_partial(run):
     stop=threading.Event(); screen=Screen(page(4000)); grab=screen.grab
@@ -70,13 +88,13 @@ def test_cancel_keeps_partial(run):
 def test_upward_capture_stitches_top_to_bottom(run):
     # Start in the middle of the page and capture up to the top: output is rows 0..start+view, in order.
     src=page(1800); screen=Screen(src); screen.y=900
-    msg,img=run(screen,steps=2,limit=60,direction='up')
+    msg,img=run(screen,steps=2,direction='up')
     assert msg is None
     expect=np.asarray(src)[:900+screen.view]
     assert np.array_equal(np.asarray(img),expect)
 
 def test_downward_capture_starts_at_current_viewport(run):
     src=page(1800); screen=Screen(src); screen.y=600
-    msg,img=run(screen,steps=2,limit=60,direction='down')
+    msg,img=run(screen,steps=2,direction='down')
     assert msg is None
     assert np.array_equal(np.asarray(img),np.asarray(src)[600:])

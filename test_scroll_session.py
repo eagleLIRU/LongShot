@@ -1,40 +1,62 @@
 import threading, unittest
+import numpy as np
+from PIL import Image
+import capture
 from scroll_session import capture_scroll
 
 class Stop(threading.Event):
     def wait(self, timeout=None): return self.is_set()
 
-class SessionTests(unittest.TestCase):
-    def run_session(self, positions, *, manual=False, finish=None, pause=None, limit=30):
-        pos=iter(positions); current=[0]; saved=[]; scrolls=[]
-        def scroll(amount):
-            scrolls.append(amount); current[0]=next(pos,current[0])
-        def grab():
-            if manual: current[0]=next(pos,current[0])
-            return current[0]
-        def join(a,b):
-            if not 0<=b-a<100: raise ValueError('no overlap')
-            return b-a
-        class Output:
-            def __init__(self,frames,deltas=None): self.frames=frames[:]
-            def save(self,path): saved.extend(self.frames)
-        result=capture_scroll([0],grab,grab,scroll,120,limit,'unused',lambda *x:None,Stop(),None,join,Output,manual,finish,pause)
-        return result,saved,scrolls
-    def test_delayed_scroll_does_not_end_early(self):
-        result,frames,scrolls=self.run_session([0,0,0,40,80,120,120,120,120,120])
-        self.assertEqual(frames,[0,40,80,120]); self.assertIsNone(result); self.assertGreater(len(scrolls),3)
-    def test_no_scroll_not_success(self):
-        result,frames,_=self.run_session([0]*10)
-        self.assertIn('No scrolling detected',result); self.assertEqual(frames,[0])
-    def test_limit(self):
-        result,frames,_=self.run_session([30,60,90],limit=2)
-        self.assertIn('limit',result); self.assertEqual(frames,[0,30,60])
-    def test_manual_finish(self):
-        finish=threading.Event(); calls=[0]
-        class ManualFinish:
-            def is_set(self):
-                calls[0]+=1; return calls[0]>=3
-        result,frames,scrolls=self.run_session([25,50,75],manual=True,finish=ManualFinish())
-        self.assertEqual(frames,[0,25,50,75]); self.assertEqual(scrolls,[]); self.assertIsNone(result)
+def page(h=3000, w=160, seed=5):
+    return Image.fromarray(np.random.default_rng(seed).integers(0, 255, (h, w, 3), dtype=np.uint8))
 
-if __name__=='__main__': unittest.main()
+def session(src, start, up, *, view=300, px=40, max_seconds=60, finish=None, manual=False):
+    """Fake screen: one wheel notch scrolls `px` pixels. Saves the result to a temp file and returns (partial, image)."""
+    import tempfile, os
+    st = {'y': start}
+    def grab():
+        if manual: st['y'] = min(src.height - view, st['y'] + px)  # a person scrolling by hand
+        return src.crop((0, st['y'], src.width, st['y'] + view))
+    def wheel(w): st['y'] = max(0, min(src.height - view, st['y'] - int(w / 120 * px)))
+    def scroll(a): wheel(-a if up else a)
+    path = os.path.join(tempfile.mkdtemp(), 'out.png')
+    first = src.crop((0, start, src.width, start + view))  # the screen as it is before capture starts
+    partial = capture_scroll(first, grab, grab, scroll, 120, path, lambda *a: None, Stop(), None,
+                             capture.join_frames, capture.assemble, manual, finish, None, reverse=up,
+                             max_seconds=max_seconds)
+    return partial, Image.open(path)
+
+class SessionTests(unittest.TestCase):
+    def test_down_from_top_exact(self):
+        src = page(); partial, img = session(src, 0, up=False)
+        self.assertIsNone(partial); self.assertEqual(img.size, src.size)
+        self.assertTrue(np.array_equal(np.asarray(img), np.asarray(src)))
+
+    def test_up_from_bottom_exact(self):
+        src = page(); partial, img = session(src, src.height - 300, up=True)
+        self.assertIsNone(partial)
+        self.assertTrue(np.array_equal(np.asarray(img), np.asarray(src)))
+
+    def test_up_from_middle_covers_top_to_start(self):
+        src = page(); start = 1500
+        partial, img = session(src, start, up=True)
+        self.assertIsNone(partial)
+        self.assertTrue(np.array_equal(np.asarray(img), np.asarray(src.crop((0, 0, src.width, start + 300)))))
+
+    def test_safety_time_limit_is_labelled(self):
+        src = page(); partial, img = session(src, 0, up=False, max_seconds=-1)
+        self.assertIn('safety time limit', partial)
+        self.assertTrue(np.array_equal(np.asarray(img), np.asarray(src.crop((0, 0, src.width, img.height)))))
+
+    def test_manual_finish_keeps_all_viewports(self):
+        src = page(900)
+        calls = [0]
+        class Finish:
+            def is_set(self):
+                calls[0] += 1; return calls[0] > 6
+        partial, img = session(src, 0, up=False, finish=Finish(), manual=True)
+        self.assertIsNone(partial)
+        self.assertGreater(img.height, 300)
+        self.assertTrue(np.array_equal(np.asarray(img), np.asarray(src.crop((0, 0, src.width, img.height)))))
+
+if __name__ == '__main__': unittest.main()

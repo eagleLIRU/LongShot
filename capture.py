@@ -33,12 +33,8 @@ def join_frames(a,b,min_overlap=48):
         if row_ok(A[s:],B[:h-s])[moving[:h-s]].mean()>=.8: return s
     raise ValueError('Could not find a reliable overlap. Use a smaller scroll step and avoid moving content.')
 
-def stitch(frames,deltas=None):
-    """Stack frames; `deltas` (new rows per frame, as returned by join_frames) skips re-matching."""
-    if deltas is None:
-        deltas=[]
-        for prev,frame in zip(frames,frames[1:]): deltas.append(join_frames(prev,frame))
-    parts=[frames[0]]+[f.crop((0,f.height-d,f.width,f.height)) for f,d in zip(frames[1:],deltas) if d]
+def assemble(parts):
+    """Stack image parts top to bottom into one RGB image (one allocation, one paste per part)."""
     out=Image.new('RGB',(parts[0].width,sum(p.height for p in parts)))
     y=0
     for p in parts: out.paste(p,(0,y)); y+=p.height
@@ -251,7 +247,7 @@ def wheel_scroll(amount,pg):
         ctypes.windll.user32.mouse_event(0x0800,0,0,amount,0)
     else: pg.scroll(round(amount/120))
 
-def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None,top=False,direction=None):
+def desktop_capture(mode,path,progress,stop,region,steps,delay=5,all_screens=False,preview=None,manual=False,finish=None,pause=None,top=False,direction=None):
     if os.name == "nt":
         import ctypes
         try: ctypes.windll.user32.SetProcessDPIAware()
@@ -290,7 +286,6 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
         if stop.wait(.4): raise RuntimeError('Cancelled')
         first=grab()
         if preview: preview(first)
-    frames=[first]
     from scroll_session import capture_scroll
     wheel=max(1,steps)*120
     up=direction=='up'
@@ -307,4 +302,4 @@ def desktop_capture(mode,path,progress,stop,region,steps,limit,delay=5,all_scree
             if settled and time.monotonic()-started>=.5: return current
             previous=current
         return previous
-    return capture_scroll(frames, grab, stable_grab, scroll, wheel, limit, path, progress, stop, preview, join_frames, stitch, manual, finish, pause, reverse=up)
+    return capture_scroll(first, grab, stable_grab, scroll, wheel, path, progress, stop, preview, join_frames, assemble, manual, finish, pause, reverse=up)

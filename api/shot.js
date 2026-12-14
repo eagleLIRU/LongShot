@@ -8,6 +8,7 @@ import net from 'node:net';
 const MAX_BYTES = 4_200_000;          // base64 text; Vercel's response limit is 4.5 MB
 const MAX_HEIGHT = 30_000;            // tallest page we capture, in CSS pixels
 const BUDGET_MS = 200_000;            // stop adding parts after this, well inside the 300 s limit
+const WALK_MS = 120_000;              // stop walking (lazy-load pass) after this, so the answer always returns
 
 // One browser per server instance, one capture at a time: Vercel can run several requests in the
 // same instance, and parallel launches fail (ETXTBSY) or run out of memory.
@@ -83,13 +84,15 @@ async function capture(req, res) {
     mark('load');
     // Walk the whole page once so lazy images and scroll reveals load. Each step waits until the page
     // settles, and the bottom is re-measured every time: content that appears late extends the walk.
-    let y = 0;
+    let y = 0, walkDone = false;
     for (let guard = 0; guard < 2000; guard++) {
+      // Stop the walk early enough to answer inside the 300 s limit; the result is then marked as cut.
+      if (Date.now() - t0 > WALK_MS) break;  // walkDone stays false: the answer is marked cut
       await scrollTo(page, y); await settle(page, 1200);
       const total = await pageHeight(page);
       if (y + page.viewport().height >= Math.min(MAX_HEIGHT, total)) {
         await new Promise(r => setTimeout(r, 400)); await settle(page, 1200);
-        if (await pageHeight(page) === total) break;
+        if (await pageHeight(page) === total) { walkDone = true; break; }
       }
       y += Math.floor(page.viewport().height * 0.8);
     }
@@ -119,7 +122,7 @@ async function capture(req, res) {
     const bytes = parts.reduce((n, p) => n + p.length, 0);
     if (bytes > MAX_BYTES) return res.status(413).json({ error: 'This page is too long to send in one go. Use the LongShot app for it.' });
     res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({ url: url.href, width, height: done, cut: full > done, ms, parts });
+    res.status(200).json({ url: url.href, width, height: done, cut: full > done || !walkDone, ms, parts });
   } catch (e) {
     res.status(502).json({ error: 'Could not capture this website: ' + String(e.message || e).split('\n')[0].slice(0, 160), ms });
   } finally {
