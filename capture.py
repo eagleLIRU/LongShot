@@ -2,6 +2,8 @@ from PIL import Image
 import numpy as np
 import time, os, shutil
 
+SEAM_TOLERANCE=3.0  # mean colour difference (0-255) allowed across the overlap
+
 def join_frames(a,b,min_overlap=48):
     """Return how many new rows `b` adds below `a` (0 = page did not move).
     Rows that stay put in both frames (sticky headers, toolbars) and small moving bits
@@ -36,7 +38,11 @@ def join_frames(a,b,min_overlap=48):
         ok=((np.abs(fa[s:]-fb[:h-s])<3).sum(axis=1)>=6)[m].sum()/n
         if ok>=.6: scores.append((-ok,s))
     for _,s in sorted(scores)[:8]:
-        if row_ok(A[s:],B[:h-s])[moving[:h-s]].mean()>=.8: return s
+        if row_ok(A[s:],B[:h-s])[moving[:h-s]].mean()<.8: continue
+        # Stitching must be seamless: the overlapping moving rows have to be nearly identical, not just
+        # "mostly similar". Near-misses were pasted as visible seams.
+        same=np.abs(A[s:][moving[:h-s]]-B[:h-s][moving[:h-s]]).mean()
+        if same<=SEAM_TOLERANCE: return s
     raise ValueError('Could not find a reliable overlap. Use a smaller scroll step and avoid moving content.')
 
 def assemble(parts):
