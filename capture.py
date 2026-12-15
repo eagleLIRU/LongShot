@@ -20,6 +20,12 @@ def join_frames(a,b,min_overlap=48):
     static=row_ok(A,B)
     if static[textured].mean()>=.95: return 0  # nothing scrolled; only small bits changed
     moving=textured&~static  # rows that stay put (sticky headers, toolbars) cannot show the scroll
+    if moving.any():
+        # Only the columns that actually scroll decide the overlap. A modal or side panel covers part of
+        # the width, so static background columns would otherwise outvote the content and reject the match.
+        changed=(np.abs(A[moving]-B[moving]).max(axis=2)>24).mean(axis=0)>.5
+        if changed.sum()>=8:
+            A=A[:,changed]; B=B[:,changed]
     # Coarse row fingerprints (8 column bands) rank the shifts quickly; then verify on pixels.
     k=A.shape[1]; bands=[slice(i*k//8,max(i*k//8+1,(i+1)*k//8)) for i in range(8)]
     fa=np.stack([A[:,c].mean(axis=(1,2)) for c in bands],1); fb=np.stack([B[:,c].mean(axis=(1,2)) for c in bands],1)
